@@ -286,7 +286,7 @@ bool i_instr_return(Module *m) {
 #if TRACE
     debug("      - to: 0x%p\n", ectx->pc_ptr);
 #endif
-    return true;
+     return true;
 }
 
 /**
@@ -602,8 +602,8 @@ bool i_instr_memory_init(Module *m) {
     ExecutionContext *ectx = m->warduino->execution_context;
 
     // immediates
-    const uint32_t memidx = read_LEB_32(&ectx->pc_ptr);
     const uint32_t segidx = read_LEB_32(&ectx->pc_ptr);  // source segment
+    const uint32_t memidx = read_LEB_32(&ectx->pc_ptr);
     ASSERT(memidx == 0, "memory.init memidx must be 0 in MVP");
     ASSERT(segidx < m->data_segment_count,
            "memory.init data segment index out of bounds: %" PRIu32, segidx);
