@@ -32,18 +32,8 @@ jobs:
               with:
                   submodules: 'recursive'
 
-            - name: Create build folder
-              run: mkdir build-emu
-
-            - name: Set up Homebrew
-              uses: Homebrew/actions/setup-homebrew@main
-
-            - name: Set up nanopb
-              uses: ./.github/actions/setup-nanopb
-
             - name: Build WARDuino CLI
-              run: cmake .. -D BUILD_EMULATOR=ON ; cmake --build .
-              working-directory: build-emu
+              uses: ./.github/actions/build-wdcli
 
     unit-linux:
         name: (Linux) Run VM unit tests
@@ -53,12 +43,6 @@ jobs:
             - uses: actions/checkout@v7
               with:
                   submodules: recursive
-
-            - name: Set up Homebrew
-              uses: Homebrew/actions/setup-homebrew@main
-
-            - name: Set up nanopb
-              uses: ./.github/actions/setup-nanopb
 
             - name: Build unit tests
               run: |
@@ -76,9 +60,6 @@ jobs:
             - uses: actions/checkout@v7
               with:
                   submodules: recursive
-
-            - name: Set up nanopb
-              uses: ./.github/actions/setup-nanopb
 
             - name: Build WARDuino CLI
               run: |
@@ -275,17 +256,8 @@ jobs:
           with:
             node-version: 20
 
-        - name: Set up Homebrew
-          uses: Homebrew/actions/setup-homebrew@main
-
-        - name: Set up nanopb
-          uses: ./.github/actions/setup-nanopb
-
-        - name: Build warduino cli
-          run: |
-            cmake . -D BUILD_EMULATOR=ON
-            cmake --build .
-            echo "EMULATOR=$(realpath ./wdcli)" >> $GITHUB_ENV
+        - name: Build WARDuino CLI
+          uses: ./.github/actions/build-wdcli
 
         - name: Get WABT commit ID
           working-directory: lib/wabt
@@ -334,17 +306,8 @@ jobs:
           with:
             node-version: 20
 
-        - name: Set up Homebrew
-          uses: Homebrew/actions/setup-homebrew@main
-
-        - name: Set up nanopb
-          uses: ./.github/actions/setup-nanopb
-
-        - name: Build warduino cli
-          run: |
-            cmake . -D BUILD_EMULATOR=ON
-            cmake --build .
-            echo "EMULATOR=$(realpath ./wdcli)" >> $GITHUB_ENV
+        - name: Build WARDuino CLI
+          uses: ./.github/actions/build-wdcli
 
         - name: Get WABT commit ID
           working-directory: lib/wabt
@@ -391,17 +354,8 @@ jobs:
           with:
             node-version: 20
 
-        - name: Set up Homebrew
-          uses: Homebrew/actions/setup-homebrew@main
-
-        - name: Set up nanopb
-          uses: ./.github/actions/setup-nanopb
-
-        - name: Build warduino cli
-          run: |
-            cmake . -D BUILD_EMULATOR=ON
-            cmake --build .
-            echo "EMULATOR=$(realpath ./wdcli)" >> $GITHUB_ENV
+        - name: Build WARDuino CLI
+          uses: ./.github/actions/build-wdcli
 
         - name: Get WABT commit ID
           working-directory: lib/wabt
