@@ -38,8 +38,8 @@ jobs:
             - name: Set up Homebrew
               uses: Homebrew/actions/setup-homebrew@main
 
-            - name: Install protoc/nanopb
-              run: brew install nanopb
+            - name: Set up nanopb
+              uses: ./.github/actions/setup-nanopb
 
             - name: Build WARDuino CLI
               run: cmake .. -D BUILD_EMULATOR=ON ; cmake --build .
@@ -53,6 +53,12 @@ jobs:
             - uses: actions/checkout@v7
               with:
                   submodules: recursive
+
+            - name: Set up Homebrew
+              uses: Homebrew/actions/setup-homebrew@main
+
+            - name: Set up nanopb
+              uses: ./.github/actions/setup-nanopb
 
             - name: Build unit tests
               run: |
@@ -71,8 +77,8 @@ jobs:
               with:
                   submodules: recursive
 
-            - name: Install protoc/nanopb
-              run: brew install nanopb
+            - name: Set up nanopb
+              uses: ./.github/actions/setup-nanopb
 
             - name: Build WARDuino CLI
               run: |
@@ -272,8 +278,8 @@ jobs:
         - name: Set up Homebrew
           uses: Homebrew/actions/setup-homebrew@main
 
-        - name: Install protoc/nanopb
-          run: brew install nanopb
+        - name: Set up nanopb
+          uses: ./.github/actions/setup-nanopb
 
         - name: Build warduino cli
           run: |
@@ -331,8 +337,8 @@ jobs:
         - name: Set up Homebrew
           uses: Homebrew/actions/setup-homebrew@main
 
-        - name: Install protoc/nanopb
-          run: brew install nanopb
+        - name: Set up nanopb
+          uses: ./.github/actions/setup-nanopb
 
         - name: Build warduino cli
           run: |
@@ -388,8 +394,8 @@ jobs:
         - name: Set up Homebrew
           uses: Homebrew/actions/setup-homebrew@main
 
-        - name: Install protoc/nanopb
-          run: brew install nanopb
+        - name: Set up nanopb
+          uses: ./.github/actions/setup-nanopb
 
         - name: Build warduino cli
           run: |
