@@ -9,6 +9,11 @@
 #include "../Utils/macros.h"
 #include "../WARDuino/internals.h"
 
+#define STATUS int
+#define TRAPPED 0
+#define RETURNED 1
+#define YIELDED 2
+
 class Interpreter {
    public:
     /**
@@ -43,12 +48,14 @@ class Interpreter {
 
     /**
      * Start interpretation of the module that has a call set up for it.
-     * See #setup_call
+     * See #setup_call.
      * @param m module that has been set up for a call
-     * @param return_exception whether to save the exception method or not
-     * @return true if the interpretation ended as expected
+     * @param waiting whether to keep the interpreter waiting for work
+     * @return the resulting execution status
      */
-    bool interpret(Module *m, bool waiting = false);
+    STATUS interpret(Module *m, bool waiting = false);
+
+    STATUS run_until_yield_or_return(Module *m, bool waiting = false);
 
     /* Stateful operations
      * ************************************************************************/

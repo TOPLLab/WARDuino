@@ -50,11 +50,11 @@ bool proxy_call(Module *m, uint32_t fidx) {
  *
  * The given module `m` is the currently executing module
  *
- * Returning false breaks this loop and marks the
+ * Returning TRAPPED breaks this loop and marks the
  * execution as crashed. The exception variable can
  * be filled with an explanation.
  *
- * Returning true continues the loop with the
+ * Returning RETURNED continues the loop with the
  * notable exception of end which can terminate
  * the program successfully by setting program_done
  *
@@ -95,45 +95,45 @@ Formal specification:
 /**
  * 0x02
  */
-bool i_instr_block(Module *m, uint8_t *block_ptr) {
+STATUS i_instr_block(Module *m, uint8_t *block_ptr) {
     ExecutionContext *ectx = m->warduino->execution_context;
     read_LEB_32(&ectx->pc_ptr);  // ignore block type
     if (ectx->csp >= CALLSTACK_SIZE) {
         sprintf(exception, "call stack exhausted");
-        return false;
+        return TRAPPED;
     }
     auto block_itr = m->block_lookup.find(block_ptr);
     ASSERT(block_itr != m->block_lookup.end(), "could not find block");
     m->warduino->interpreter->push_block(m, block_itr->second, ectx->sp);
-    return true;
+    return RETURNED;
 }
 
 /**
  * 0x03
  */
-bool i_instr_loop(Module *m, uint8_t *block_ptr) {
+STATUS i_instr_loop(Module *m, uint8_t *block_ptr) {
     ExecutionContext *ectx = m->warduino->execution_context;
     read_LEB_32(&ectx->pc_ptr);  // ignore block type
     if (ectx->csp >= CALLSTACK_SIZE) {
         sprintf(exception, "call stack exhausted");
-        return false;
+        return TRAPPED;
     }
     m->warduino->interpreter->push_block(m, m->block_lookup[block_ptr],
                                          ectx->sp);
-    return true;
+    return RETURNED;
 }
 
 /**
  * 0x04 if
  */
-bool i_instr_if(Module *m, uint8_t *block_ptr) {
+STATUS i_instr_if(Module *m, uint8_t *block_ptr) {
     ExecutionContext *ectx = m->warduino->execution_context;
     read_LEB_32(&ectx->pc_ptr);  // ignore block type
     Block *block = m->block_lookup[block_ptr];
 
     if (ectx->csp >= CALLSTACK_SIZE) {
         sprintf(exception, "call stack exhausted");
-        return false;
+        return TRAPPED;
     }
     uint32_t cond = ectx->stack[ectx->sp--].value.uint32;
     m->warduino->interpreter->push_block(m, block, ectx->sp);
@@ -153,30 +153,30 @@ bool i_instr_if(Module *m, uint8_t *block_ptr) {
     debug("      - cond: 0x%x jump to 0x%x, block: %s\n", cond,
           (uint32_t)(m->pc_ptr - m->bytes), block_repr(block));
 #endif
-    return true;
+    return RETURNED;
 }
 
 /**
  * 0x05 else
  */
-bool i_instr_else(Module *m) {
+STATUS i_instr_else(Module *m) {
     ExecutionContext *ectx = m->warduino->execution_context;
     Block *block = ectx->callstack[ectx->csp].block;
     ectx->pc_ptr = block->br_ptr;
 #if TRACE
     debug("      - of %s jump to 0x%p\n", block_repr(block), ectx->pc_ptr);
 #endif
-    return true;
+    return RETURNED;
 }
 
 /**
  * 0x0b end
  */
-bool i_instr_end(Module *m, bool *prog_done) {
+STATUS i_instr_end(Module *m, bool *prog_done) {
     ExecutionContext *ectx = m->warduino->execution_context;
     Block *block = m->warduino->interpreter->pop_block(m);
     if (block == nullptr) {
-        return false;  // an exception (set by pop_block)
+        return TRAPPED;  // an exception (set by pop_block)
     }
 #if TRACE
     debug("      - of %s\n", block_repr(block));
@@ -192,23 +192,23 @@ bool i_instr_end(Module *m, bool *prog_done) {
         if (ectx->csp == -1) {
             // Return to top-level
             *prog_done = true;
-            return true;  // continue execution but brake dispatch loop
+            return RETURNED;  // continue execution but brake dispatch loop
         } else {
             // Keep going at return address
         }
     } else if (block->block_type == 0x01) {  // init_expr
         *prog_done = true;
-        return true;  // continue execution but brake dispatch loop
+        return RETURNED;  // continue execution but brake dispatch loop
     } else {          // Block
         // End of block/loop/if, keep going
     }
-    return true;  // continue execution
+    return RETURNED;  // continue execution
 }
 
 /**
  * 0x0c br
  */
-bool i_instr_br(Module *m) {
+STATUS i_instr_br(Module *m) {
     ExecutionContext *ectx = m->warduino->execution_context;
     uint32_t depth = read_LEB_32(&ectx->pc_ptr);
     ectx->csp -= depth;
@@ -217,13 +217,13 @@ bool i_instr_br(Module *m) {
 #if TRACE
     debug("      - to: 0x%p\n", ectx->pc_ptr);
 #endif
-    return true;
+    return RETURNED;
 }
 
 /**
  * 0x0d br_if
  */
-bool i_instr_br_if(Module *m) {
+STATUS i_instr_br_if(Module *m) {
     ExecutionContext *ectx = m->warduino->execution_context;
     uint32_t depth = read_LEB_32(&ectx->pc_ptr);
 
@@ -237,20 +237,20 @@ bool i_instr_br_if(Module *m) {
     debug("      - depth: 0x%x, cond: 0x%x, to: 0x%p\n", depth, cond,
           m->pc_ptr);
 #endif
-    return true;
+    return RETURNED;
 }
 
 /**
  * 0x0e br_table
  */
-bool i_instr_br_table(Module *m) {
+STATUS i_instr_br_table(Module *m) {
     ExecutionContext *ectx = m->warduino->execution_context;
     uint32_t count = read_LEB_32(&ectx->pc_ptr);
     if (count > BR_TABLE_SIZE) {
         // TODO: check this prior to runtime
         sprintf(exception, "br_table size %" PRIu32 " exceeds max %d\n", count,
                 BR_TABLE_SIZE);
-        return false;
+        return TRAPPED;
     }
     for (uint32_t i = 0; i < count; i++) {
         ectx->br_table[i] = read_LEB_32(&ectx->pc_ptr);
@@ -268,13 +268,13 @@ bool i_instr_br_table(Module *m) {
 #if TRACE
     debug("      - count: %d, didx: %d, to: 0x%p\n", count, didx, ectx->pc_ptr);
 #endif
-    return true;
+    return RETURNED;
 }
 
 /**
  * 0x0f return
  */
-bool i_instr_return(Module *m) {
+STATUS i_instr_return(Module *m) {
     ExecutionContext *ectx = m->warduino->execution_context;
     while (ectx->csp >= 0 &&
            ectx->callstack[ectx->csp].block->block_type != 0x00) {
@@ -286,13 +286,13 @@ bool i_instr_return(Module *m) {
 #if TRACE
     debug("      - to: 0x%p\n", ectx->pc_ptr);
 #endif
-    return true;
+    return RETURNED;
 }
 
 /**
  * 0x10 call
  */
-bool i_instr_call(Module *m) {
+STATUS i_instr_call(Module *m) {
     ExecutionContext *ectx = m->warduino->execution_context;
     uint32_t fidx = read_LEB_32(&ectx->pc_ptr);
 
@@ -311,7 +311,7 @@ bool i_instr_call(Module *m) {
                     m->functions[fidx].type->param_count;
                 ectx->sp -= static_cast<int>(param_count) - 1;
                 ectx->stack[ectx->sp].value.uint32 = mock_result;
-                return true;
+                return RETURNED;
             }
         }
 
@@ -327,12 +327,12 @@ bool i_instr_call(Module *m) {
                     // Switch to target module and call
                     m->warduino->switch_to_module(target);
                     m->warduino->interpreter->setup_call(target, target_fidx);
-                    return true;
+                    return RETURNED;
                 }
             } else {
                 sprintf(exception, "import module %s not found",
                         func->import_module);
-                return false;
+                return TRAPPED;
             }
         }
 
@@ -340,20 +340,20 @@ bool i_instr_call(Module *m) {
     } else {
         if (ectx->csp >= CALLSTACK_SIZE) {
             sprintf(exception, "call stack exhausted");
-            return false;
+            return TRAPPED;
         }
         m->warduino->interpreter->setup_call(m, fidx);  // regular function call
 #if TRACE
         debug("      - calling function fidx: %d at: 0x%p\n", fidx, m->pc_ptr);
 #endif
     }
-    return true;
+    return RETURNED;
 }
 
 /**
  * 0x11 call_indirect
  */
-bool i_instr_call_indirect(Module *m) {
+STATUS i_instr_call_indirect(Module *m) {
     ExecutionContext *ectx = m->warduino->execution_context;
     uint32_t tidx = read_LEB_32(&ectx->pc_ptr);
     read_LEB_32(&ectx->pc_ptr);  // reserved immediate
@@ -373,7 +373,7 @@ bool i_instr_call_indirect(Module *m) {
         sprintf(exception,
                 "undefined element 0x%" PRIx32 " (max: 0x%" PRIx32 ") in table",
                 val, m->table.maximum);
-        return false;
+        return TRAPPED;
     }
 
     uint32_t fidx = m->table.entries[val];
@@ -395,13 +395,13 @@ bool i_instr_call_indirect(Module *m) {
 
         if (ectx->csp >= CALLSTACK_SIZE) {
             sprintf(exception, "call stack exhausted");
-            return false;
+            return TRAPPED;
         }
         if (ftype->mask != m->types[tidx].mask) {
             sprintf(exception,
                     "indirect call type mismatch (call type and function type "
                     "differ)");
-            return false;
+            return TRAPPED;
         }
 
         if (target_module != m) {
@@ -416,13 +416,13 @@ bool i_instr_call_indirect(Module *m) {
             ectx->sp - ectx->fp + 1) {
             sprintf(exception,
                     "indirect call type mismatch (param counts differ)");
-            return false;
+            return TRAPPED;
         }
         for (uint32_t f = 0; f < ftype->param_count; f++) {
             if (ftype->params[f] != ectx->stack[ectx->fp + f].value_type) {
                 sprintf(exception,
                         "indirect call type mismatch (param types differ)");
-                return false;
+                return TRAPPED;
             }
         }
 
@@ -433,17 +433,17 @@ bool i_instr_call_indirect(Module *m) {
             tidx, val, fidx, m->pc_ptr);
 #endif
     }
-    return true;
+    return RETURNED;
 }
 
 /**
  * 0x1a drop
  * remove a value from the stack
  */
-bool i_instr_drop(Module *m) {
+STATUS i_instr_drop(Module *m) {
     ExecutionContext *ectx = m->warduino->execution_context;
     ectx->sp--;
-    return true;
+    return RETURNED;
 }
 
 /**
@@ -455,21 +455,21 @@ bool i_instr_drop(Module *m) {
  * if c : push val_1 to the stack
  * else : push val_2 to the stack
  */
-bool i_instr_select(Module *m) {
+STATUS i_instr_select(Module *m) {
     ExecutionContext *ectx = m->warduino->execution_context;
     uint32_t cond = ectx->stack[ectx->sp--].value.uint32;
     ectx->sp--;
     if (!cond) {  // use a instead of b
         ectx->stack[ectx->sp] = ectx->stack[ectx->sp + 1];
     }
-    return true;
+    return RETURNED;
 }
 
 /**
  * 0x20 get_local
  * move the i-th local to the top of the stack
  */
-bool i_instr_get_local(Module *m) {
+STATUS i_instr_get_local(Module *m) {
     ExecutionContext *ectx = m->warduino->execution_context;
     int32_t arg = read_LEB_32(&ectx->pc_ptr);
 #if TRACE
@@ -477,13 +477,13 @@ bool i_instr_get_local(Module *m) {
           value_repr(&ectx->stack[ectx->fp + arg]));
 #endif
     ectx->stack[++ectx->sp] = ectx->stack[ectx->fp + arg];
-    return true;
+    return RETURNED;
 }
 
 /**
  * 0x21 set_local
  */
-bool i_instr_set_local(Module *m) {
+STATUS i_instr_set_local(Module *m) {
     ExecutionContext *ectx = m->warduino->execution_context;
     int32_t arg = read_LEB_32(&ectx->pc_ptr);
     ectx->stack[ectx->fp + arg] = ectx->stack[ectx->sp--];
@@ -491,13 +491,13 @@ bool i_instr_set_local(Module *m) {
     debug("      - arg: 0x%x, to %s (stack loc: %d)\n", arg,
           value_repr(&ectx->stack[ectx->sp + 1]), ectx->fp + arg);
 #endif
-    return true;
+    return RETURNED;
 }
 
 /**
  * 0x0d tee_local
  */
-bool i_instr_tee_local(Module *m) {
+STATUS i_instr_tee_local(Module *m) {
     ExecutionContext *ectx = m->warduino->execution_context;
     int32_t arg = read_LEB_32(&ectx->pc_ptr);
     ectx->stack[ectx->fp + arg] = ectx->stack[ectx->sp];
@@ -505,13 +505,13 @@ bool i_instr_tee_local(Module *m) {
     debug("      - arg: 0x%x, to %s\n", arg,
           value_repr(&ectx->stack[ectx->sp]));
 #endif
-    return true;
+    return RETURNED;
 }
 
 /**
  * 0x23 get_global
  */
-bool i_instr_get_global(Module *m) {
+STATUS i_instr_get_global(Module *m) {
     ExecutionContext *ectx = m->warduino->execution_context;
     int32_t arg = read_LEB_32(&ectx->pc_ptr);
 #if TRACE
@@ -519,13 +519,13 @@ bool i_instr_get_global(Module *m) {
           value_repr(m->globals[arg]->value));
 #endif
     ectx->stack[++ectx->sp] = *m->globals[arg]->value;
-    return true;
+    return RETURNED;
 }
 
 /**
  * 0x24 set_global
  */
-bool i_instr_set_global(Module *m) {
+STATUS i_instr_set_global(Module *m) {
     ExecutionContext *ectx = m->warduino->execution_context;
     uint32_t arg = read_LEB_32(&ectx->pc_ptr);
     *m->globals[arg]->value = ectx->stack[ectx->sp--];
@@ -533,46 +533,46 @@ bool i_instr_set_global(Module *m) {
     debug("      - arg: 0x%x, got %s\n", arg,
           value_repr(&ectx->stack[ectx->sp + 1]));
 #endif
-    return true;
+    return RETURNED;
 }
 
 /**
  * 0x3f current_memory
  */
-bool i_instr_current_memory(Module *m) {
+STATUS i_instr_current_memory(Module *m) {
     ExecutionContext *ectx = m->warduino->execution_context;
     read_LEB_32(&ectx->pc_ptr);  // ignore reserved
     ectx->stack[++ectx->sp].value_type = I32;
     ectx->stack[ectx->sp].value.uint32 = m->memory.pages;
-    return true;
+    return RETURNED;
 }
 
 /**
  * 0x40 grow_memory
  */
-bool i_instr_grow_memory(Module *m) {
+STATUS i_instr_grow_memory(Module *m) {
     ExecutionContext *ectx = m->warduino->execution_context;
     read_LEB_32(&ectx->pc_ptr);  // ignore reserved
     uint32_t prev_pages = m->memory.pages;
     uint32_t delta = ectx->stack[ectx->sp].value.uint32;
     ectx->stack[ectx->sp].value.uint32 = prev_pages;
     if (delta == 0) {
-        return true;  // No change
+        return RETURNED;  // No change
     } else if (delta + prev_pages > m->memory.maximum) {
         ectx->stack[ectx->sp].value.uint32 = static_cast<uint32_t>(-1);
-        return true;
+        return RETURNED;
     }
     m->memory.pages += delta;
     m->memory.bytes = (uint8_t *)arecalloc(
         m->memory.bytes, prev_pages * PAGE_SIZE, m->memory.pages * PAGE_SIZE,
         1 /*sizeof(uint32_t)*/, "Module->memory.bytes", true);
-    return true;
+    return RETURNED;
 }
 
 /**
  * 0x0d XXX
  */
-bool i_instr_mem_load(Module *m, uint8_t opcode) {
+STATUS i_instr_mem_load(Module *m, uint8_t opcode) {
     ExecutionContext *ectx = m->warduino->execution_context;
     uint32_t flags = read_LEB_32(&ectx->pc_ptr);
     uint32_t offset = read_LEB_32(&ectx->pc_ptr);
@@ -588,7 +588,7 @@ bool i_instr_mem_load(Module *m, uint8_t opcode) {
                                           offset);
 }
 
-bool i_instr_mem_store(Module *m, uint8_t opcode) {
+STATUS i_instr_mem_store(Module *m, uint8_t opcode) {
     ExecutionContext *ectx = m->warduino->execution_context;
     StackValue *sval = &ectx->stack[ectx->sp--];
     uint32_t flags = read_LEB_32(&ectx->pc_ptr);
@@ -616,7 +616,7 @@ bool i_instr_mem_store(Module *m, uint8_t opcode) {
 /**
  * 0x41...0x44 const
  */
-bool i_instr_const(Module *m, uint8_t opcode) {
+STATUS i_instr_const(Module *m, uint8_t opcode) {
     ExecutionContext *ectx = m->warduino->execution_context;
     StackValue *target = &ectx->stack[++ectx->sp];
 
@@ -640,15 +640,15 @@ bool i_instr_const(Module *m, uint8_t opcode) {
             ectx->pc_ptr += 8;
             break;
         default:
-            return false;
+            return TRAPPED;
     }
-    return true;
+    return RETURNED;
 }
 
 /**
  * 0x45 eqz
  */
-bool i_instr_unary_u32(Module *m, uint8_t opcode) {
+STATUS i_instr_unary_u32(Module *m, uint8_t opcode) {
     ExecutionContext *ectx = m->warduino->execution_context;
     switch (opcode) {
         case 0x45:  // i32.eqz
@@ -661,15 +661,15 @@ bool i_instr_unary_u32(Module *m, uint8_t opcode) {
                 static_cast<uint32_t>(ectx->stack[ectx->sp].value.uint64 == 0);
             break;
         default:
-            return false;
+            return TRAPPED;
     }
-    return true;
+    return RETURNED;
 }
 
 /**
  * 0x0d binop32
  */
-bool i_instr_math_u32(Module *m, uint8_t opcode) {
+STATUS i_instr_math_u32(Module *m, uint8_t opcode) {
     ExecutionContext *ectx = m->warduino->execution_context;
     uint32_t a = ectx->stack[ectx->sp - 1].value.uint32;
     uint32_t b = ectx->stack[ectx->sp].value.uint32;
@@ -707,17 +707,17 @@ bool i_instr_math_u32(Module *m, uint8_t opcode) {
             c = static_cast<uint32_t>(a >= b);
             break;  // i32.ge_u
         default:
-            return false;
+            return TRAPPED;
     }
     ectx->stack[ectx->sp].value_type = I32;
     ectx->stack[ectx->sp].value.uint32 = c;
-    return true;
+    return RETURNED;
 }
 
 /**
  * 0x0d binop64
  */
-bool i_instr_math_u64(Module *m, uint8_t opcode) {
+STATUS i_instr_math_u64(Module *m, uint8_t opcode) {
     ExecutionContext *ectx = m->warduino->execution_context;
     uint64_t d = ectx->stack[ectx->sp - 1].value.uint64;
     uint64_t e = ectx->stack[ectx->sp].value.uint64;
@@ -755,17 +755,17 @@ bool i_instr_math_u64(Module *m, uint8_t opcode) {
             c = static_cast<uint32_t>(d >= e);
             break;  // i64.ge_u
         default:
-            return false;
+            return TRAPPED;
     }
     ectx->stack[ectx->sp].value_type = I32;
     ectx->stack[ectx->sp].value.uint32 = c;
-    return true;
+    return RETURNED;
 }
 
 /**
  * 0x0d binop64
  */
-bool i_instr_math_f32(Module *m, uint8_t opcode) {
+STATUS i_instr_math_f32(Module *m, uint8_t opcode) {
     ExecutionContext *ectx = m->warduino->execution_context;
     float g = ectx->stack[ectx->sp - 1].value.f32;
     float h = ectx->stack[ectx->sp].value.f32;
@@ -791,17 +791,17 @@ bool i_instr_math_f32(Module *m, uint8_t opcode) {
             c = static_cast<uint32_t>(g >= h);
             break;  // f32.ge
         default:
-            return false;
+            return TRAPPED;
     }
     ectx->stack[ectx->sp].value_type = I32;
     ectx->stack[ectx->sp].value.uint32 = c;
-    return true;
+    return RETURNED;
 }
 
 /**
  * 0x0d binopf64
  */
-bool i_instr_math_f64(Module *m, uint8_t opcode) {
+STATUS i_instr_math_f64(Module *m, uint8_t opcode) {
     ExecutionContext *ectx = m->warduino->execution_context;
     double j = ectx->stack[ectx->sp - 1].value.f64;
     double k = ectx->stack[ectx->sp].value.f64;
@@ -828,14 +828,14 @@ bool i_instr_math_f64(Module *m, uint8_t opcode) {
             c = static_cast<uint32_t>(j >= k);
             break;  // f64.ge
         default:
-            return false;
+            return TRAPPED;
     }
     ectx->stack[ectx->sp].value_type = I32;
     ectx->stack[ectx->sp].value.uint32 = c;
-    return true;
+    return RETURNED;
 }
 
-bool i_instr_unary_i32(Module *m, uint8_t opcode) {
+STATUS i_instr_unary_i32(Module *m, uint8_t opcode) {
     ExecutionContext *ectx = m->warduino->execution_context;
     uint32_t a = ectx->stack[ectx->sp].value.uint32;
     uint32_t c;
@@ -850,13 +850,13 @@ bool i_instr_unary_i32(Module *m, uint8_t opcode) {
             c = __builtin_popcount(a);
             break;  // i32.popcnt
         default:
-            return false;
+            return TRAPPED;
     }
     ectx->stack[ectx->sp].value.uint32 = c;
-    return true;
+    return RETURNED;
 }
 
-bool i_instr_unary_i64(Module *m, uint8_t opcode) {
+STATUS i_instr_unary_i64(Module *m, uint8_t opcode) {
     ExecutionContext *ectx = m->warduino->execution_context;
     uint64_t d = ectx->stack[ectx->sp].value.uint64;
     uint64_t f;
@@ -871,16 +871,16 @@ bool i_instr_unary_i64(Module *m, uint8_t opcode) {
             f = __builtin_popcountll(d);
             break;  // i64.popcnt
         default:
-            return false;
+            return TRAPPED;
     }
     ectx->stack[ectx->sp].value.uint64 = f;
-    return true;
+    return RETURNED;
 }
 
 /**
  * 0x0d XXX
  */
-bool i_instr_unary_floating(Module *m, uint8_t opcode) {
+STATUS i_instr_unary_floating(Module *m, uint8_t opcode) {
     ExecutionContext *ectx = m->warduino->execution_context;
     switch (opcode) {
         // unary f32
@@ -941,15 +941,15 @@ bool i_instr_unary_floating(Module *m, uint8_t opcode) {
                 sqrt(ectx->stack[ectx->sp].value.f64);
             break;  // f64.sqrt
         default:
-            return false;
+            return TRAPPED;
     }
-    return true;
+    return RETURNED;
 }
 
 /**
  * 0x0d binary_i32
  */
-bool i_instr_binary_i32(Module *m, uint8_t opcode) {
+STATUS i_instr_binary_i32(Module *m, uint8_t opcode) {
     // TODO: verify if this should not be done with int32_t instead
     ExecutionContext *ectx = m->warduino->execution_context;
     uint32_t a = ectx->stack[ectx->sp - 1].value.uint32;
@@ -958,7 +958,7 @@ bool i_instr_binary_i32(Module *m, uint8_t opcode) {
     ectx->sp -= 1;
     if (opcode >= 0x6d && opcode <= 0x70 && b == 0) {
         sprintf(exception, "integer divide by zero");
-        return false;
+        return TRAPPED;
     }
     switch (opcode) {
         // case 0x6a: o = __builtin_add_overflow(a, b, &c); break;
@@ -976,7 +976,7 @@ bool i_instr_binary_i32(Module *m, uint8_t opcode) {
         case 0x6d:
             if (a == 0x80000000 && b == (uint32_t)-1) {
                 sprintf(exception, "integer overflow");
-                return false;
+                return TRAPPED;
             }
             c = (int32_t)a / (int32_t)b;
             break;  // i32.div_s
@@ -1018,20 +1018,20 @@ bool i_instr_binary_i32(Module *m, uint8_t opcode) {
             c = rotr32(a, b);
             break;  // i32.rotr
         default:
-            return false;
+            return TRAPPED;
     }
     // if (o == 1) {
     //    sprintf(exception, "integer overflow");
-    //    return false;
+    //    return TRAPPED;
     //}
     ectx->stack[ectx->sp].value.uint32 = c;
-    return true;
+    return RETURNED;
 }
 
 /**
  * 0x0d XXX
  */
-bool i_instr_binary_i64(Module *m, uint8_t opcode) {
+STATUS i_instr_binary_i64(Module *m, uint8_t opcode) {
     ExecutionContext *ectx = m->warduino->execution_context;
     uint64_t d = ectx->stack[ectx->sp - 1].value.uint64;
     uint64_t e = ectx->stack[ectx->sp].value.uint64;
@@ -1039,7 +1039,7 @@ bool i_instr_binary_i64(Module *m, uint8_t opcode) {
     ectx->sp -= 1;
     if (opcode >= 0x7f && opcode <= 0x82 && e == 0) {
         sprintf(exception, "integer divide by zero");
-        return false;
+        return TRAPPED;
     }
     switch (opcode) {
         case 0x7c:
@@ -1054,7 +1054,7 @@ bool i_instr_binary_i64(Module *m, uint8_t opcode) {
         case 0x7f:
             if (d == 0x8000000000000000ULL && e == UINT64_MAX) {
                 sprintf(exception, "integer overflow");
-                return false;
+                return TRAPPED;
             }
             f = (int64_t)d / (int64_t)e;
             break;  // i64.div_s
@@ -1096,17 +1096,17 @@ bool i_instr_binary_i64(Module *m, uint8_t opcode) {
             f = rotr64(d, e);
             break;  // i64.rotr
         default:
-            return false;
+            return TRAPPED;
     }
     ectx->stack[ectx->sp].value.uint64 = f;
 
-    return true;
+    return RETURNED;
 }
 
 /**
  * 0x0d XXX
  */
-bool i_instr_binary_f32(Module *m, uint8_t opcode) {
+STATUS i_instr_binary_f32(Module *m, uint8_t opcode) {
     ExecutionContext *ectx = m->warduino->execution_context;
     float g = ectx->stack[ectx->sp - 1].value.f32;
     float h = ectx->stack[ectx->sp].value.f32;
@@ -1135,16 +1135,16 @@ bool i_instr_binary_f32(Module *m, uint8_t opcode) {
             i = std::signbit(h) ? -fabs(g) : fabs(g);
             break;  // f32.copysign
         default:
-            return false;
+            return TRAPPED;
     }
     ectx->stack[ectx->sp].value.f32 = i;
-    return true;
+    return RETURNED;
 }
 
 /**
  * 0x0d XXX
  */
-bool i_instr_binary_f64(Module *m, uint8_t opcode) {
+STATUS i_instr_binary_f64(Module *m, uint8_t opcode) {
     ExecutionContext *ectx = m->warduino->execution_context;
     double j = ectx->stack[ectx->sp - 1].value.f64;
     double k = ectx->stack[ectx->sp].value.f64;
@@ -1173,17 +1173,17 @@ bool i_instr_binary_f64(Module *m, uint8_t opcode) {
             l = std::signbit(k) ? -fabs(j) : fabs(j);
             break;  // f64.copysign
         default:
-            return false;
+            return TRAPPED;
     }
     ectx->stack[ectx->sp].value.f64 = l;
 
-    return true;
+    return RETURNED;
 }
 
 /**
  * 0x0d XXX
  */
-bool i_instr_conversion(Module *m, uint8_t opcode) {
+STATUS i_instr_conversion(Module *m, uint8_t opcode) {
     ExecutionContext *ectx = m->warduino->execution_context;
     switch (opcode) {
         case 0xa7:
@@ -1193,11 +1193,11 @@ bool i_instr_conversion(Module *m, uint8_t opcode) {
         case 0xa8:
             if (std::isnan(ectx->stack[ectx->sp].value.f32)) {
                 sprintf(exception, "invalid conversion to integer");
-                return false;
+                return TRAPPED;
             } else if (ectx->stack[ectx->sp].value.f32 >= INT32_MAX ||
                        ectx->stack[ectx->sp].value.f32 < INT32_MIN) {
                 sprintf(exception, "integer overflow");
-                return false;
+                return TRAPPED;
             }
             ectx->stack[ectx->sp].value.int32 = ectx->stack[ectx->sp].value.f32;
             ectx->stack[ectx->sp].value_type = I32;
@@ -1205,11 +1205,11 @@ bool i_instr_conversion(Module *m, uint8_t opcode) {
         case 0xa9:
             if (std::isnan(ectx->stack[ectx->sp].value.f32)) {
                 sprintf(exception, "invalid conversion to integer");
-                return false;
+                return TRAPPED;
             } else if (ectx->stack[ectx->sp].value.f32 >= UINT32_MAX ||
                        ectx->stack[ectx->sp].value.f32 <= -1) {
                 sprintf(exception, "integer overflow");
-                return false;
+                return TRAPPED;
             }
             ectx->stack[ectx->sp].value.uint32 =
                 ectx->stack[ectx->sp].value.f32;
@@ -1218,11 +1218,11 @@ bool i_instr_conversion(Module *m, uint8_t opcode) {
         case 0xaa:
             if (std::isnan(ectx->stack[ectx->sp].value.f64)) {
                 sprintf(exception, "invalid conversion to integer");
-                return false;
+                return TRAPPED;
             } else if (ectx->stack[ectx->sp].value.f64 > INT32_MAX ||
                        ectx->stack[ectx->sp].value.f64 < INT32_MIN) {
                 sprintf(exception, "integer overflow");
-                return false;
+                return TRAPPED;
             }
             ectx->stack[ectx->sp].value.int32 = ectx->stack[ectx->sp].value.f64;
             ectx->stack[ectx->sp].value_type = I32;
@@ -1230,11 +1230,11 @@ bool i_instr_conversion(Module *m, uint8_t opcode) {
         case 0xab:
             if (std::isnan(ectx->stack[ectx->sp].value.f64)) {
                 sprintf(exception, "invalid conversion to integer");
-                return false;
+                return TRAPPED;
             } else if (ectx->stack[ectx->sp].value.f64 > UINT32_MAX ||
                        ectx->stack[ectx->sp].value.f64 <= -1) {
                 sprintf(exception, "integer overflow");
-                return false;
+                return TRAPPED;
             }
             ectx->stack[ectx->sp].value.uint32 =
                 ectx->stack[ectx->sp].value.f64;
@@ -1254,11 +1254,11 @@ bool i_instr_conversion(Module *m, uint8_t opcode) {
         case 0xae:
             if (std::isnan(ectx->stack[ectx->sp].value.f32)) {
                 sprintf(exception, "invalid conversion to integer");
-                return false;
+                return TRAPPED;
             } else if (ectx->stack[ectx->sp].value.f32 >= INT64_MAX ||
                        ectx->stack[ectx->sp].value.f32 < INT64_MIN) {
                 sprintf(exception, "integer overflow");
-                return false;
+                return TRAPPED;
             }
             ectx->stack[ectx->sp].value.int64 = ectx->stack[ectx->sp].value.f32;
             ectx->stack[ectx->sp].value_type = I64;
@@ -1266,11 +1266,11 @@ bool i_instr_conversion(Module *m, uint8_t opcode) {
         case 0xaf:
             if (std::isnan(ectx->stack[ectx->sp].value.f32)) {
                 sprintf(exception, "invalid conversion to integer");
-                return false;
+                return TRAPPED;
             } else if (ectx->stack[ectx->sp].value.f32 >= UINT64_MAX ||
                        ectx->stack[ectx->sp].value.f32 <= -1) {
                 sprintf(exception, "integer overflow");
-                return false;
+                return TRAPPED;
             }
             ectx->stack[ectx->sp].value.uint64 =
                 ectx->stack[ectx->sp].value.f32;
@@ -1279,11 +1279,11 @@ bool i_instr_conversion(Module *m, uint8_t opcode) {
         case 0xb0:
             if (std::isnan(ectx->stack[ectx->sp].value.f64)) {
                 sprintf(exception, "invalid conversion to integer");
-                return false;
+                return TRAPPED;
             } else if (ectx->stack[ectx->sp].value.f64 >= INT64_MAX ||
                        ectx->stack[ectx->sp].value.f64 < INT64_MIN) {
                 sprintf(exception, "integer overflow");
-                return false;
+                return TRAPPED;
             }
             ectx->stack[ectx->sp].value.int64 = ectx->stack[ectx->sp].value.f64;
             ectx->stack[ectx->sp].value_type = I64;
@@ -1291,11 +1291,11 @@ bool i_instr_conversion(Module *m, uint8_t opcode) {
         case 0xb1:
             if (std::isnan(ectx->stack[ectx->sp].value.f64)) {
                 sprintf(exception, "invalid conversion to integer");
-                return false;
+                return TRAPPED;
             } else if (ectx->stack[ectx->sp].value.f64 >= UINT64_MAX ||
                        ectx->stack[ectx->sp].value.f64 <= -1) {
                 sprintf(exception, "integer overflow");
-                return false;
+                return TRAPPED;
             }
             ectx->stack[ectx->sp].value.uint64 =
                 ectx->stack[ectx->sp].value.f64;
@@ -1362,13 +1362,13 @@ bool i_instr_conversion(Module *m, uint8_t opcode) {
             ectx->stack[ectx->sp].value_type = F64;
             break;  // f64.reinterpret/i64
         default:
-            return false;
+            return TRAPPED;
     }
 
-    return true;
+    return RETURNED;
 }
 
-bool i_instr_extension(Module *m, uint8_t opcode) {
+STATUS i_instr_extension(Module *m, uint8_t opcode) {
     ExecutionContext *ectx = m->warduino->execution_context;
     auto &v = ectx->stack[ectx->sp].value;
 
@@ -1389,17 +1389,17 @@ bool i_instr_extension(Module *m, uint8_t opcode) {
             v.int64 = static_cast<int32_t>(v.int64);
             break;
         default:
-            return false;
+            return TRAPPED;
     }
-    return true;
+    return RETURNED;
 }
 
 /**
  * 0xe0 ... 0xe3 callback operations
  */
 // TODO: Remove [[maybe_unused]] when implemented
-bool i_instr_callback([[maybe_unused]] Module *m,
+STATUS i_instr_callback([[maybe_unused]] Module *m,
                       [[maybe_unused]] uint8_t opcode) {
     // TODO
-    return true;
+    return RETURNED;
 }
