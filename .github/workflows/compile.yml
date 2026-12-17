@@ -198,4 +198,4 @@ jobs:
             run: |
               source ../.venv/bin/activate
               cd platforms/Zephyr
-              west build -b esp32_devkitc_wroom/esp32/procpu
+              west build -b esp32_devkitc/esp32/procpu
