@@ -74,6 +74,7 @@ jobs:
               uses: actions/checkout@v4
               with:
                   submodules: 'recursive'
+                  fetch-depth: 0
 
             - name: Compile sketches
               uses: arduino/compile-sketches@v1
@@ -147,6 +148,8 @@ jobs:
           - name: Install Zephyr
             if: steps.zephyr-cache.outputs.cache-hit != 'true'
             working-directory: ${{ github.workspace }}
+            env:
+              ZEPHYR_GITHUB_TOKEN: ${{ secrets.WARDUINO_ZEPHYR }}
             run: |
               python3 -m venv zephyrproject/.venv
               source zephyrproject/.venv/bin/activate
@@ -161,7 +164,7 @@ jobs:
               west packages pip --install
 
               cd zephyr
-              west sdk install
+              west sdk install --personal-access-token "$ZEPHYR_GITHUB_TOKEN"
               west blobs fetch hal_espressif
 
           - name: Save Zephyr cache
