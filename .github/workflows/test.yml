@@ -1,5 +1,8 @@
 name: Tests
-on: [ push ]
+on:
+  pull_request:
+  push:
+    branches: [main]
 
 jobs:
   # Stage 1: unit test vm machinery
@@ -58,13 +61,11 @@ jobs:
         uses: actions/cache@v4
         id: cache-wabt
         with:
-          key: ${{ runner.os }}-wabt-${{ env.WABT_VERSION }}
+          key: ${{ runner.os }}-${{ runner.arch }}-wabt-${{ env.WABT_VERSION }}
           path: lib/wabt/build
-          restore-keys: |
-            ${{ runner.os }}-wabt-
 
-      - name: Build WABT  # Build latest version
-        if: steps.cache-wabt.outputs.cache-hit == false
+      - name: Build WABT
+        if: steps.cache-wabt.outputs.cache-hit != 'true'
         working-directory: lib/wabt
         run: |
           mkdir build; cd build
@@ -76,7 +77,7 @@ jobs:
           echo "WABT=$(readlink -f ./lib/wabt/build)" >> $GITHUB_ENV
           ./lib/wabt/build/wat2wasm --version
 
-      - run: npm install
+      - run: npm ci
         working-directory: tests/latch/
 
       - name: Run Latch
@@ -113,13 +114,11 @@ jobs:
         uses: actions/cache@v4
         id: cache-wabt
         with:
-          key: ${{ runner.os }}-wabt-${{ env.WABT_VERSION }}
+          key: ${{ runner.os }}-${{ runner.arch }}-wabt-${{ env.WABT_VERSION }}
           path: lib/wabt/build
-          restore-keys: |
-            ${{ runner.os }}-wabt-
 
-      - name: Build WABT  # Build latest version
-        if: steps.cache-wabt.outputs.cache-hit == false
+      - name: Build WABT
+        if: steps.cache-wabt.outputs.cache-hit != 'true'
         working-directory: lib/wabt
         run: |
           mkdir build; cd build
@@ -131,7 +130,7 @@ jobs:
           echo "WABT=$(readlink -f ./lib/wabt/build)" >> $GITHUB_ENV
           ./lib/wabt/build/wat2wasm --version
 
-      - run: npm install
+      - run: npm ci
         working-directory: tests/latch/
 
       - name: Run Latch
@@ -166,13 +165,11 @@ jobs:
         uses: actions/cache@v4
         id: cache-wabt
         with:
-          key: ${{ runner.os }}-wabt-${{ env.WABT_VERSION }}
+          key: ${{ runner.os }}-${{ runner.arch }}-wabt-${{ env.WABT_VERSION }}
           path: lib/wabt/build
-          restore-keys: |
-            ${{ runner.os }}-wabt-
 
-      - name: Build WABT  # Build latest version
-        if: steps.cache-wabt.outputs.cache-hit == false
+      - name: Build WABT
+        if: steps.cache-wabt.outputs.cache-hit != 'true'
         working-directory: lib/wabt
         run: |
           mkdir build; cd build
@@ -184,7 +181,7 @@ jobs:
           echo "WABT=$(readlink -f ./lib/wabt/build)" >> $GITHUB_ENV
           ./lib/wabt/build/wat2wasm --version
 
-      - run: npm install
+      - run: npm ci
         working-directory: tests/latch/
 
       - name: Run Latch
