@@ -23,7 +23,7 @@ jobs:
                 fallback-style: 'Google'
 
     compile-cli:
-        name: Compile on Linux
+        name: (Linux) Compile VM and CLI
         needs: formatting-check
         runs-on: *linux-runner
         steps:
@@ -40,7 +40,7 @@ jobs:
               working-directory: build-emu
 
     unit-linux:
-        name: Run VM unit tests on Linux
+        name: (Linux) Run VM unit tests
         needs: formatting-check
         runs-on: *linux-runner
         steps:
@@ -57,7 +57,7 @@ jobs:
               run: ctest --test-dir build-unit-tests -VV
 
     macos:
-        name: Build CLI and run VM unit tests on macOS
+        name:  (macOS) Compile VM/CLI run VM unit tests
         needs: formatting-check
         runs-on: macos-latest
         steps:
