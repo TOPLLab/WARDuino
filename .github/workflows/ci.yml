@@ -14,7 +14,7 @@ jobs:
         runs-on: &linux-runner ubuntu-24.04
         if: github.event.pull_request.draft != true
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@v7
             - name: Run clang-format style check for C/C++ programs.
               uses: jidicula/clang-format-action@v4.13.0
               with:
@@ -28,7 +28,7 @@ jobs:
         runs-on: *linux-runner
         steps:
             - name: Checkout
-              uses: actions/checkout@v4
+              uses: actions/checkout@v7
               with:
                   submodules: 'recursive'
 
@@ -44,7 +44,7 @@ jobs:
         needs: formatting-check
         runs-on: *linux-runner
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@v7
               with:
                   submodules: recursive
 
@@ -61,7 +61,7 @@ jobs:
         needs: formatting-check
         runs-on: macos-latest
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@v7
               with:
                   submodules: recursive
 
@@ -113,7 +113,7 @@ jobs:
                         - tests/compilation/esp32/esp32.ino
         steps:
             - name: Checkout
-              uses: actions/checkout@v4
+              uses: actions/checkout@v7
               with:
                   submodules: 'recursive'
                   fetch-depth: 0
@@ -149,7 +149,7 @@ jobs:
                       platform-name: esp32:esp32
         steps:
             - name: Checkout
-              uses: actions/checkout@v4
+              uses: actions/checkout@v7
               with:
                   submodules: 'recursive'
 
@@ -227,7 +227,7 @@ jobs:
               west zephyr-export
 
           - name: Checkout repository
-            uses: actions/checkout@v6
+            uses: actions/checkout@v7
             with:
               path: zephyrproject/WARDuino
               submodules: 'recursive'
@@ -252,7 +252,7 @@ jobs:
       runs-on: *linux-runner
       if: github.event.pull_request.draft != true
       steps:
-        - uses: actions/checkout@v4
+        - uses: actions/checkout@v7
           with:
             submodules: recursive
 
@@ -305,7 +305,7 @@ jobs:
       runs-on: *linux-runner
       if: github.event.pull_request.draft != true
       steps:
-        - uses: actions/checkout@v4
+        - uses: actions/checkout@v7
           with:
             submodules: recursive
 
@@ -356,7 +356,7 @@ jobs:
       runs-on: *linux-runner
       if: github.event.pull_request.draft != true
       steps:
-        - uses: actions/checkout@v4
+        - uses: actions/checkout@v7
           with:
             submodules: recursive
 
