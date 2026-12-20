@@ -1,4 +1,4 @@
-name: Build
+name: CI
 on:
     pull_request:
     push:
@@ -11,8 +11,8 @@ concurrency:
 jobs:
     formatting-check:
         name: Formatting Check
-        runs-on: ubuntu-latest
-        if: github.event.pull_request.draft == false
+        runs-on: &linux-runner ubuntu-24.04
+        if: github.event.pull_request.draft != true
         steps:
             - uses: actions/checkout@v4
             - name: Run clang-format style check for C/C++ programs.
@@ -23,13 +23,9 @@ jobs:
                 fallback-style: 'Google'
 
     compile-cli:
-        name: Compile on ${{matrix.os}}
+        name: Compile on Linux
         needs: formatting-check
-        runs-on: ${{matrix.os}}
-        strategy:
-            fail-fast: false
-            matrix:
-                os: [ubuntu-22.04, ubuntu-24.04, macos-latest]
+        runs-on: *linux-runner
         steps:
             - name: Checkout
               uses: actions/checkout@v4
@@ -43,10 +39,49 @@ jobs:
               run: cmake .. -D BUILD_EMULATOR=ON ; cmake --build .
               working-directory: build-emu
 
+    unit-linux:
+        name: Run VM unit tests on Linux
+        needs: formatting-check
+        runs-on: *linux-runner
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  submodules: recursive
+
+            - name: Build unit tests
+              run: |
+                  cmake -S . -B build-unit-tests -D BUILD_UNITTEST=ON
+                  cmake --build build-unit-tests
+
+            - name: Run unit tests
+              run: ctest --test-dir build-unit-tests -VV
+
+    macos:
+        name: Build CLI and run VM unit tests on macOS
+        needs: formatting-check
+        runs-on: macos-latest
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  submodules: recursive
+
+            - name: Build WARDuino CLI
+              run: |
+                  cmake -S . -B build-emu -D BUILD_EMULATOR=ON
+                  cmake --build build-emu
+
+            - name: Build unit tests
+              run: |
+                  cmake -S . -B build-unit-tests -D BUILD_UNITTEST=ON
+                  cmake --build build-unit-tests
+
+            - name: Run unit tests
+              run: ctest --test-dir build-unit-tests -VV
+
     compile-with-arduino:
         name: (Arduino) Compile on ${{matrix.board.platform-name}}
         needs: [formatting-check]
-        runs-on: ubuntu-latest
+        runs-on: *linux-runner
         env:
             SKETCHES_REPORTS_PATH: sketches-reports
             SKETCHES_REPORTS_ARTIFACT_NAME: sketches-reports
@@ -105,7 +140,7 @@ jobs:
     compile-with-idf:
         name: (ESP-IDF) Compile on ${{matrix.board.platform-name}}
         needs: formatting-check
-        runs-on: ubuntu-latest
+        runs-on: *linux-runner
         strategy:
             fail-fast: false
             matrix:
@@ -129,7 +164,7 @@ jobs:
     build-zephyr:
         name: (Zephyr) Compile for ESP32
         needs: formatting-check
-        runs-on: ubuntu-latest
+        runs-on: *linux-runner
         env:
             ZEPHYR_VERSION: v4.5.0
             WEST_VERSION: '1.5.0'
@@ -208,3 +243,160 @@ jobs:
               source ../.venv/bin/activate
               cd platforms/Zephyr
               west build -b esp32_devkitc/esp32/procpu
+
+    # Stage 2: integration testing with official Wasm specification test suite
+
+    spectests:
+      name: Run official testsuite
+      needs: unit-linux
+      runs-on: *linux-runner
+      if: github.event.pull_request.draft != true
+      steps:
+        - uses: actions/checkout@v4
+          with:
+            submodules: recursive
+
+        - uses: actions/setup-node@v4
+          with:
+            node-version: 20
+
+        - name: Build warduino cli
+          run: |
+            cmake . -D BUILD_EMULATOR=ON
+            cmake --build .
+            echo "EMULATOR=$(realpath ./wdcli)" >> $GITHUB_ENV
+
+        - name: Get WABT commit ID
+          working-directory: lib/wabt
+          run: echo "WABT_VERSION=$(git rev-parse HEAD)" >> $GITHUB_ENV
+
+        - name: Cache wabt
+          uses: actions/cache@v4
+          id: cache-wabt
+          with:
+            key: ${{ runner.os }}-${{ runner.arch }}-wabt-${{ env.WABT_VERSION }}
+            path: lib/wabt/build
+
+        - name: Build WABT
+          if: steps.cache-wabt.outputs.cache-hit != 'true'
+          working-directory: lib/wabt
+          run: |
+            mkdir build; cd build
+            cmake ..
+            cmake --build .
+
+        - name: Verify wat2wasm
+          run: |
+            echo "WABT=$(readlink -f ./lib/wabt/build)" >> $GITHUB_ENV
+            ./lib/wabt/build/wat2wasm --version
+
+        - run: npm ci
+          working-directory: tests/latch/
+
+        - name: Run Latch
+          run: npm run tests:spec
+          working-directory: tests/latch/
+
+    # Stage 3: end-to-end testing of primitives and debugger
+
+    primtests:
+      name: Run WARDuino primitives testsuite
+      needs: spectests
+      runs-on: *linux-runner
+      if: github.event.pull_request.draft != true
+      steps:
+        - uses: actions/checkout@v4
+          with:
+            submodules: recursive
+
+        - uses: actions/setup-node@v4
+          with:
+            node-version: 20
+
+        - name: Build warduino cli
+          run: |
+            cmake . -D BUILD_EMULATOR=ON
+            cmake --build .
+            echo "EMULATOR=$(realpath ./wdcli)" >> $GITHUB_ENV
+
+        - name: Get WABT commit ID
+          working-directory: lib/wabt
+          run: echo "WABT_VERSION=$(git rev-parse HEAD)" >> $GITHUB_ENV
+
+        - name: Cache wabt
+          uses: actions/cache@v4
+          id: cache-wabt
+          with:
+            key: ${{ runner.os }}-${{ runner.arch }}-wabt-${{ env.WABT_VERSION }}
+            path: lib/wabt/build
+
+        - name: Build WABT
+          if: steps.cache-wabt.outputs.cache-hit != 'true'
+          working-directory: lib/wabt
+          run: |
+            mkdir build; cd build
+            cmake ..
+            cmake --build .
+
+        - name: Verify wat2wasm
+          run: |
+            echo "WABT=$(readlink -f ./lib/wabt/build)" >> $GITHUB_ENV
+            ./lib/wabt/build/wat2wasm --version
+
+        - run: npm ci
+          working-directory: tests/latch/
+
+        - name: Run Latch
+          run: npm run tests:prim
+          working-directory: tests/latch/
+
+    debugtests:
+      name: Run debugger testsuite
+      needs: spectests
+      runs-on: *linux-runner
+      if: github.event.pull_request.draft != true
+      steps:
+        - uses: actions/checkout@v4
+          with:
+            submodules: recursive
+
+        - uses: actions/setup-node@v4
+          with:
+            node-version: 20
+
+        - name: Build warduino cli
+          run: |
+            cmake . -D BUILD_EMULATOR=ON
+            cmake --build .
+            echo "EMULATOR=$(realpath ./wdcli)" >> $GITHUB_ENV
+
+        - name: Get WABT commit ID
+          working-directory: lib/wabt
+          run: echo "WABT_VERSION=$(git rev-parse HEAD)" >> $GITHUB_ENV
+
+        - name: Cache wabt
+          uses: actions/cache@v4
+          id: cache-wabt
+          with:
+            key: ${{ runner.os }}-${{ runner.arch }}-wabt-${{ env.WABT_VERSION }}
+            path: lib/wabt/build
+
+        - name: Build WABT
+          if: steps.cache-wabt.outputs.cache-hit != 'true'
+          working-directory: lib/wabt
+          run: |
+            mkdir build; cd build
+            cmake ..
+            cmake --build .
+
+        - name: Verify wat2wasm
+          run: |
+            echo "WABT=$(readlink -f ./lib/wabt/build)" >> $GITHUB_ENV
+            ./lib/wabt/build/wat2wasm --version
+
+        - run: npm ci
+          working-directory: tests/latch/
+
+        - name: Run Latch
+          run: npm run tests:debug
+          working-directory: tests/latch/
