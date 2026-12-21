@@ -24,9 +24,10 @@ bool Debugger::check_debug_messages(Module *m, debug_State *program_state) {
             break;
         case debug_Command_COMMAND_HALT:
             if (!require_empty()) break;
+            pause_runtime(m);
             send_notification(debug_NotificationType_NOTIFICATION_HALTED);
             stop();
-            break;
+            return false;
         case debug_Command_COMMAND_PAUSE:
             if (!require_empty()) break;
             pause_runtime(m);
