@@ -366,7 +366,6 @@ integration.test({
         {title: "Update callback mapping", instruction: {kind: Kind.Request, value: Message.updateCallbacks({entries: []})}, expected: operationSucceeded},
         {title: "Push an event", instruction: {kind: Kind.Request, value: pushEvent}, expected: [{topic: {kind: "primitive", value: "test"} as Expected<string>}]},
         {title: "Pop event", instruction: {kind: Kind.Request, value: popEventWithoutCallback}, expected: [{success: {kind: "primitive", value: false} as Expected<boolean>}]},
-        {title: "Set snapshot policy", instruction: {kind: Kind.Request, value: Message.setSnapshotPolicy({policy: DebugProtocol.SnapshotPolicy.SNAPSHOT_POLICY_NONE, interval: 1, minimumReturnCount: 0, selectedState: Buffer.alloc(0)})}, expected: operationSucceeded},
         {title: "Set primitive override", instruction: {kind: Kind.Request, value: Message.setOverride({primitiveName: "chip_delay", argumentWords: [1000], result: 0})}, expected: operationSucceeded},
         {title: "Remove primitive override", instruction: {kind: Kind.Request, value: Message.removeOverride({primitiveName: "chip_delay", argumentWords: [1000], result: 0})}, expected: operationSucceeded},
         {title: "Proxy call without proxy", instruction: {kind: Kind.Request, value: proxyCallWithoutProxy}, expected: [{success: {kind: "primitive", value: false} as Expected<boolean>}]},
@@ -376,11 +375,20 @@ integration.test({
     ]
 });
 
+const enableCheckpointing: Request<DebugProtocol.Checkpoint> = {
+    ...Message.setSnapshotPolicy({policy: DebugProtocol.SnapshotPolicy.SNAPSHOT_POLICY_CHECKPOINTING,
+        interval: 1, minimumReturnCount: 0, selectedState: Buffer.alloc(0)}),
+    notification: DebugProtocol.NotificationType.NOTIFICATION_CHECKPOINT,
+    parser: DebugProtocol.Checkpoint.decode
+};
+
 integration.test({
     title: "Test CONTINUE_FOR and checkpointing",
     program: `${EXAMPLES}blink.wast`,
     steps: [
-        {title: "Enable checkpointing", instruction: {kind: Kind.Request, value: Message.setSnapshotPolicy({policy: DebugProtocol.SnapshotPolicy.SNAPSHOT_POLICY_CHECKPOINTING, interval: 1, minimumReturnCount: 0, selectedState: Buffer.alloc(0)})}, expected: operationSucceeded},
+        {title: "Enable checkpointing", instruction: {kind: Kind.Request, value: enableCheckpointing}, expected: [
+            {instructionCount: {kind: "primitive", value: 0} as Expected<number>}
+        ]},
         {title: "Continue for one instruction", instruction: {kind: Kind.Request, value: Message.continueFor({count: 1})}, expected: [
             {instructionCount: {kind: "description", value: Description.defined} as Expected<number>}
         ]}

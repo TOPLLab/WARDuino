@@ -53,7 +53,7 @@ enum Command {
   COMMAND_RESET = 24;               // no payload
   COMMAND_INVOKE = 25;              // RemoteFunctionCall
 
-  COMMAND_SET_SNAPSHOT_POLICY = 29; // SnapshotPolicyConfig
+  COMMAND_SET_SNAPSHOT_POLICY = 29; // SnapshotPolicyConfig; enabling checkpoints emits a Checkpoint
   COMMAND_SET_OVERRIDE = 30;        // Override
   COMMAND_REMOVE_OVERRIDE = 31;     // Override
 }
@@ -235,7 +235,9 @@ message SnapshotPolicyConfig {
   SnapshotPolicy policy = 1;
   uint32 interval = 2;
   uint32 minimum_return_count = 3;
-  // A little-endian bit vector of SnapshotSection values.
+  // Absent/empty selects plain checkpointing (full snapshots, no tracing).
+  // A nonempty little-endian bit vector selects tracing; use a zero byte for
+  // an empty section selection. minimum_return_count only applies to tracing.
   bytes selected_state = 4;
 }
 
