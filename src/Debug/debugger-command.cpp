@@ -274,6 +274,7 @@ bool Debugger::check_debug_messages(Module *m, debug_State *program_state) {
                 malformed();
                 break;
             }
+            CallbackHandler::manual_event_resolution = true;
             pause_runtime(m);
             send_operation_result(message->type, true);
             break;
