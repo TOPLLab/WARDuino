@@ -227,9 +227,8 @@ bool Debugger::check_debug_messages(Module *m, debug_State *program_state) {
                 checkpointInterval = config.interval;
                 checkpointSelection = selectedMask;
                 hasCheckpointSelection = !selectedState.empty();
-                min_return_values = hasCheckpointSelection
-                                        ? config.minimum_return_count
-                                        : 0;
+                min_return_values =
+                    hasCheckpointSelection ? config.minimum_return_count : 0;
                 instructions_executed = 0;
                 instructions_since_full_snapshot = 0;
                 checkpoint(m, true);
