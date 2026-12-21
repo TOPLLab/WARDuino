@@ -286,7 +286,7 @@ bool i_instr_return(Module *m) {
 #if TRACE
     debug("      - to: 0x%p\n", ectx->pc_ptr);
 #endif
-     return true;
+    return true;
 }
 
 /**
@@ -586,6 +586,12 @@ bool i_instr_bulk_memory(Module *m) {
             return i_instr_memory_copy(m);
         case 0x0b:
             return i_instr_memory_fill(m);
+        case 0x0c:
+            return i_instr_table_init(m);
+        case 0x0d:
+            return i_instr_elem_drop(m);
+        case 0x0e:
+            return i_instr_table_copy(m);
         default:
             sprintf(exception, "unrecognized opcode 0xfc 0x%x", opcode);
             if (m->options.return_exception) {
@@ -593,6 +599,82 @@ bool i_instr_bulk_memory(Module *m) {
             }
             return false;
     }
+}
+
+/**
+ * 0xfc 0x0c table.init
+ */
+bool i_instr_table_init(Module *m) {
+    ExecutionContext *ectx = m->warduino->execution_context;
+
+    // immediates
+    const uint32_t segidx = read_LEB_32(&ectx->pc_ptr);
+    const uint32_t tableidx = read_LEB_32(&ectx->pc_ptr);
+    ASSERT(tableidx == 0, "table.init table index must be 0");
+    ASSERT(segidx < m->passive_element_segments.size(),
+           "table.init element index out of bounds");
+
+    const ElementSegment &source = m->passive_element_segments[segidx];
+
+    // stack args: [..., dst, offset, n]
+    const uint32_t n = ectx->stack[ectx->sp--].value.uint32;
+    const uint32_t offset = ectx->stack[ectx->sp--].value.uint32;
+    const uint32_t dst = ectx->stack[ectx->sp--].value.uint32;
+
+    if (offset > source.size || n > source.size - offset ||
+        dst > m->table.size || n > m->table.size - dst) {
+        sprintf(exception, "out of bounds table access");
+        return false;
+    }
+    if (n != 0) {
+        uint8_t *pos = m->bytes + source.offset;
+        for (uint32_t i = 0; i < offset; i++) {
+            read_LEB_32(&pos);
+        }
+        for (uint32_t i = 0; i < n; i++) {
+            m->table.entries[dst + i] = read_LEB_32(&pos);
+        }
+    }
+    return true;
+}
+
+/**
+ * 0xfc 0x0d elem.drop
+ */
+bool i_instr_elem_drop(Module *m) {
+    ExecutionContext *ectx = m->warduino->execution_context;
+    const uint32_t idx = read_LEB_32(&ectx->pc_ptr);
+    ASSERT(idx < m->passive_element_segments.size(),
+           "elem.drop element index out of bounds");
+    m->passive_element_segments[idx].size = 0;
+    return true;
+}
+
+/**
+ * 0xfc 0x0e table.copy
+ */
+bool i_instr_table_copy(Module *m) {
+    ExecutionContext *ectx = m->warduino->execution_context;
+
+    // immediates
+    const uint32_t dsttable = read_LEB_32(&ectx->pc_ptr);
+    const uint32_t srctable = read_LEB_32(&ectx->pc_ptr);
+    ASSERT(dsttable == 0 && srctable == 0, "table.copy table index must be 0");
+
+    // stack args: [..., dst, src, n]
+    const uint32_t n = ectx->stack[ectx->sp--].value.uint32;
+    const uint32_t src = ectx->stack[ectx->sp--].value.uint32;
+    const uint32_t dst = ectx->stack[ectx->sp--].value.uint32;
+    if (src > m->table.size || n > m->table.size - src || dst > m->table.size ||
+        n > m->table.size - dst) {
+        sprintf(exception, "out of bounds table access");
+        return false;
+    }
+    if (n != 0) {
+        memmove(m->table.entries + dst, m->table.entries + src,
+                n * sizeof(uint32_t));
+    }
+    return true;
 }
 
 /**

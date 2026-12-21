@@ -769,19 +769,29 @@ void WARDuino::instantiate_module(Module *m, uint8_t *bytes,
                 dbg_warn("Parsing Element(9) section (length: 0x%x)\n",
                          section_len);
                 uint32_t element_count = read_LEB_32(&pos);
+                m->passive_element_segments.assign(element_count,
+                                                   ElementSegment{});
 
                 for (uint32_t c = 0; c < element_count; c++) {
-                    uint32_t index = read_LEB_32(&pos);
-                    ASSERT(index == 0, "Only 1 default table in MVP");
+                    uint32_t flags = read_LEB_32(&pos);
+                    ASSERT(flags <= 3,
+                           "Unsupported element segment flags %" PRIu32, flags);
+                    const bool active = (flags & 1u) == 0;
+                    if (flags == 2) {
+                        uint32_t index = read_LEB_32(&pos);
+                        ASSERT(index == 0, "Only 1 default table in MVP");
+                    }
 
                     // Run the init_expr to get offset
-                    run_init_expr(m, I32, &pos);
+                    uint32_t offset = 0;
+                    if (active) {
+                        run_init_expr(m, I32, &pos);
+                        offset =
+                            execution_context->stack[execution_context->sp--]
+                                .value.uint32;
+                    }
 
-                    uint32_t offset =
-                        execution_context->stack[execution_context->sp--]
-                            .value.uint32;
-
-                    if (m->options.mangle_table_index) {
+                    if (active && m->options.mangle_table_index) {
                         // offset is the table address + the index (not sized
                         // for the pointer size) so get the actual (sized) index
                         debug(
@@ -795,22 +805,32 @@ void WARDuino::instantiate_module(Module *m, uint8_t *bytes,
                             offset - (uint32_t)((uint64_t)m->table.entries);
                     }
 
+                    if (flags != 0) {
+                        uint32_t kind = read_LEB_32(&pos);
+                        ASSERT(kind == 0, "Unsupported element kind %" PRIu32,
+                               kind);
+                    }
                     uint32_t num_elem = read_LEB_32(&pos);
+                    if (flags == 1) {
+                        auto payload_offset =
+                            static_cast<uint32_t>(pos - m->bytes);
+                        m->passive_element_segments[c] = {payload_offset,
+                                                          num_elem};
+                    }
                     dbg_warn("  table.entries: %p, offset: 0x%x\n",
                              m->table.entries, offset);
-                    if (!m->options.disable_memory_bounds) {
-                        ASSERT(offset + num_elem <= m->table.size,
+                    if (active && !m->options.disable_memory_bounds) {
+                        ASSERT(offset <= m->table.size &&
+                                   num_elem <= m->table.size - offset,
                                "table overflow %" PRIu32 "+%" PRIu32
                                " > %" PRIu32 "\n",
                                offset, num_elem, m->table.size);
                     }
                     for (uint32_t n = 0; n < num_elem; n++) {
-                        debug(
-                            "  write table entries %p, offset: 0x%x, n: 0x%x, "
-                            "addr: %p\n",
-                            m->table.entries, offset, n,
-                            &m->table.entries[offset + n]);
-                        m->table.entries[offset + n] = read_LEB_32(&pos);
+                        uint32_t fidx = read_LEB_32(&pos);
+                        if (active) {
+                            m->table.entries[offset + n] = fidx;
+                        }
                     }
                 }
                 pos = start_pos + section_len;
@@ -1237,6 +1257,7 @@ void WARDuino::free_module_state(Module *m) {
     m->data_segment_count = 0;
     m->data_section_offset = 0;
     m->passive_data_segments.clear();
+    m->passive_element_segments.clear();
 
     if (m->exception != nullptr) {
         free(m->exception);  // safe to remove?

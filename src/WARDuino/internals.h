@@ -128,6 +128,11 @@ typedef struct DataSegment {
     uint32_t size = 0;    // payload size in bytes
 } DataSegment;
 
+typedef struct ElementSegment {
+    uint32_t offset = 0;  // offset in Module::bytes
+    uint32_t size = 0;    // number of function indices
+} ElementSegment;
+
 typedef struct Options {
     // when true: host memory addresses will be outside allocated memory area
     // so do not do bounds checking
@@ -183,6 +188,8 @@ typedef struct Module {
     uint32_t data_section_offset = 0;  // first byte after Data seg_count LEB
     std::vector<DataSegment>
         passive_data_segments;  // indexed by data segment index
+    std::vector<ElementSegment>
+        passive_element_segments;  // indexed by element segment index
 
     char *exception = nullptr;  // exception is set when the program fails
 } Module;
