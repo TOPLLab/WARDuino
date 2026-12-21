@@ -39,7 +39,7 @@ typedef enum _debug_Command {
     debug_Command_COMMAND_CONTINUE_FOR = 22, /* ContinueFor */
     debug_Command_COMMAND_RESET = 24, /* no payload */
     debug_Command_COMMAND_INVOKE = 25, /* RemoteFunctionCall */
-    debug_Command_COMMAND_SET_SNAPSHOT_POLICY = 29, /* SnapshotPolicyConfig */
+    debug_Command_COMMAND_SET_SNAPSHOT_POLICY = 29, /* SnapshotPolicyConfig; enabling checkpoints emits a Checkpoint */
     debug_Command_COMMAND_SET_OVERRIDE = 30, /* Override */
     debug_Command_COMMAND_REMOVE_OVERRIDE = 31 /* Override */
 } debug_Command;
@@ -211,7 +211,9 @@ typedef struct _debug_SnapshotPolicyConfig {
     debug_SnapshotPolicy policy;
     uint32_t interval;
     uint32_t minimum_return_count;
-    /* A little-endian bit vector of SnapshotSection values. */
+    /* Absent/empty selects plain checkpointing (full snapshots, no tracing).
+ A nonempty little-endian bit vector selects tracing; use a zero byte for
+ an empty section selection. minimum_return_count only applies to tracing. */
     pb_callback_t selected_state;
 } debug_SnapshotPolicyConfig;
 

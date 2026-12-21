@@ -32,6 +32,7 @@ bool Debugger::check_debug_messages(Module *m, debug_State *program_state) {
             pause_runtime(m);
             if (snapshotPolicy == SnapshotPolicy::checkpointing)
                 checkpoint(m, true);
+            send_notification(debug_NotificationType_NOTIFICATION_PAUSED);
             break;
         case debug_Command_COMMAND_STEP:
             if (!require_empty()) break;
@@ -68,14 +69,12 @@ bool Debugger::check_debug_messages(Module *m, debug_State *program_state) {
         case debug_Command_COMMAND_CONTINUE_FOR: {
             debug_ContinueFor request = debug_ContinueFor_init_zero;
             if (!decode_payload(message->payload, debug_ContinueFor_fields,
-                                &request) ||
-                request.count == 0) {
+                                &request)) {
                 malformed();
                 break;
             }
             remaining_instructions = static_cast<int32_t>(request.count);
             *program_state = debug_State_STATE_WARDUINO_RUN;
-            send_notification(debug_NotificationType_NOTIFICATION_CONTINUED);
             break;
         }
         case debug_Command_COMMAND_HEAP_USAGE:
@@ -226,20 +225,19 @@ bool Debugger::check_debug_messages(Module *m, debug_State *program_state) {
             snapshotPolicy = static_cast<SnapshotPolicy>(config.policy);
             if (snapshotPolicy == SnapshotPolicy::checkpointing) {
                 checkpointInterval = config.interval;
-                min_return_values = config.minimum_return_count;
                 checkpointSelection = selectedMask;
-                // main allocated checkpoint_state even for an empty selection.
-                hasCheckpointSelection = true;
+                hasCheckpointSelection = !selectedState.empty();
+                min_return_values = hasCheckpointSelection
+                                        ? config.minimum_return_count
+                                        : 0;
                 instructions_executed = 0;
                 instructions_since_full_snapshot = 0;
-                // make first initial checkpoint
                 checkpoint(m, true);
             } else {
                 min_return_values = 0;
                 checkpointSelection = 0;
                 hasCheckpointSelection = false;
             }
-            send_operation_result(message->type, true);
             break;
         }
         case debug_Command_COMMAND_SET_OVERRIDE:
