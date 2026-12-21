@@ -142,10 +142,17 @@ void startDebuggerCommunication() {
     ssize_t valread;
     uint8_t buffer[1024] = {0};
     while (true) {
-        while ((valread = duplex->read(buffer, 1024)) != -1) {
+        valread = duplex->read(buffer, sizeof(buffer));
+        if (valread > 0) {
             WARDuino::instance()->handleInterrupt(valread, buffer);
+            continue;
         }
+        if (valread == 0) break;
+        if (errno == EINTR) continue;
+        break;
     }
+
+    duplex->close();
 }
 
 // Connect to proxy via a web socket
