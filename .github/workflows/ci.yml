@@ -1,0 +1,402 @@
+name: CI
+on:
+    pull_request:
+    push:
+        branches: [main]
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: true  # Cancel in-flight jobs for the same branch or PR
+
+jobs:
+    formatting-check:
+        name: Formatting Check
+        runs-on: &linux-runner ubuntu-24.04
+        if: github.event.pull_request.draft != true
+        steps:
+            - uses: actions/checkout@v7
+            - name: Run clang-format style check for C/C++ programs.
+              uses: jidicula/clang-format-action@v4.13.0
+              with:
+                clang-format-version: '20'
+                check-path: '.'
+                fallback-style: 'Google'
+
+    compile-cli:
+        name: (Linux) Compile VM and CLI
+        needs: formatting-check
+        runs-on: *linux-runner
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v7
+              with:
+                  submodules: 'recursive'
+
+            - name: Create build folder
+              run: mkdir build-emu
+
+            - name: Build WARDuino CLI
+              run: cmake .. -D BUILD_EMULATOR=ON ; cmake --build .
+              working-directory: build-emu
+
+    unit-linux:
+        name: (Linux) Run VM unit tests
+        needs: formatting-check
+        runs-on: *linux-runner
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  submodules: recursive
+
+            - name: Build unit tests
+              run: |
+                  cmake -S . -B build-unit-tests -D BUILD_UNITTEST=ON
+                  cmake --build build-unit-tests
+
+            - name: Run unit tests
+              run: ctest --test-dir build-unit-tests -VV
+
+    macos:
+        name:  (macOS) Compile VM/CLI run VM unit tests
+        needs: formatting-check
+        runs-on: macos-latest
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  submodules: recursive
+
+            - name: Build WARDuino CLI
+              run: |
+                  cmake -S . -B build-emu -D BUILD_EMULATOR=ON
+                  cmake --build build-emu
+
+            - name: Build unit tests
+              run: |
+                  cmake -S . -B build-unit-tests -D BUILD_UNITTEST=ON
+                  cmake --build build-unit-tests
+
+            - name: Run unit tests
+              run: ctest --test-dir build-unit-tests -VV
+
+    compile-with-arduino:
+        name: (Arduino) Compile on ${{matrix.board.platform-name}}
+        needs: [formatting-check]
+        runs-on: *linux-runner
+        env:
+            SKETCHES_REPORTS_PATH: sketches-reports
+            SKETCHES_REPORTS_ARTIFACT_NAME: sketches-reports
+            LIBRARIES: |
+                - source-path: ./
+                - name: WiFi
+                - name: HTTPClient
+                - name: PubSubClient
+                  version: '2.8.0'
+                - name: Adafruit NeoPixel
+                  version: '1.15.2'
+                - source-url: https://github.com/ESP32Async/AsyncTCP.git
+                  version: v3.6.1
+        strategy:
+            fail-fast: false
+            matrix:
+                board:
+                    - fqbn: 'esp32:esp32:esp32'
+                      platform-name: esp32:esp32
+                include:
+                    - board:
+                        platform-name: esp32:esp32
+                      platforms: |
+                        # Install ESP32 platform via Boards Manager
+                        - name: esp32:esp32
+                          version: '3.3.12'
+                          source-url: https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
+                      sketches: |
+                        - tests/compilation/esp32/esp32.ino
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v7
+              with:
+                  submodules: 'recursive'
+                  fetch-depth: 0
+
+            - name: Compile sketches
+              uses: arduino/compile-sketches@v1
+              with:
+                  cli-version: '1.3.1'
+                  platforms: ${{ matrix.platforms }}
+                  fqbn: ${{ matrix.board.fqbn }}
+                  sketch-paths: |
+                      ${{ matrix.sketches }}
+                  libraries: |
+                      ${{ env.LIBRARIES }}
+                  enable-deltas-report: true
+                  sketches-report-path: ${{ env.SKETCHES_REPORTS_PATH }}
+
+            - name: Upload sketches report to workflow artifact
+              uses: actions/upload-artifact@v4
+              with:
+                  name: ${{ env.SKETCHES_REPORTS_ARTIFACT_NAME }}
+                  path: ${{ env.SKETCHES_REPORTS_PATH }}
+
+    compile-with-idf:
+        name: (ESP-IDF) Compile on ${{matrix.board.platform-name}}
+        needs: formatting-check
+        runs-on: *linux-runner
+        strategy:
+            fail-fast: false
+            matrix:
+                board:
+                    - fqbn: 'esp32:esp32:esp32'
+                      platform-name: esp32:esp32
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v7
+              with:
+                  submodules: 'recursive'
+
+            - name: Build WARDuino for ESP-IDF
+              uses: espressif/esp-idf-ci-action@v1
+              with:
+                  esp_idf_version: v5.2
+                  target: esp32
+                  command: idf.py build -DBUILD_ESP=ON
+                  path: .
+
+    build-zephyr:
+        name: (Zephyr) Compile for ESP32
+        needs: formatting-check
+        runs-on: *linux-runner
+        env:
+            ZEPHYR_VERSION: v4.5.0
+            WEST_VERSION: '1.5.0'
+
+        steps:
+          - name: Install dependencies
+            run: |
+              sudo apt update
+              sudo apt install --no-install-recommends git cmake ninja-build gperf ccache dfu-util device-tree-compiler wget python3-dev python3-venv python3-tk xz-utils file make gcc gcc-multilib g++-multilib libsdl2-dev libmagic1
+              sudo apt install xxd
+
+          - name: Identify runner image
+            id: runner-image
+            run: echo "version=${ImageOS}-${ImageVersion}" >> "$GITHUB_OUTPUT"
+
+          - name: Restore Zephyr cache
+            id: zephyr-cache
+            uses: actions/cache/restore@v4
+            with:
+              path: |
+                zephyrproject
+                ~/zephyr-sdk-*
+              key: zephyr-${{ env.ZEPHYR_VERSION }}-west-${{ env.WEST_VERSION }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.runner-image.outputs.version }}
+
+          - name: Install Zephyr
+            if: steps.zephyr-cache.outputs.cache-hit != 'true'
+            working-directory: ${{ github.workspace }}
+            env:
+              ZEPHYR_GITHUB_TOKEN: ${{ secrets.WARDUINO_ZEPHYR }}
+            run: |
+              python3 -m venv zephyrproject/.venv
+              source zephyrproject/.venv/bin/activate
+              pip install "west==$WEST_VERSION"
+
+              mkdir -p zephyrproject
+              cd zephyrproject
+
+              west init --mr "$ZEPHYR_VERSION"
+              west update
+
+              west packages pip --install
+
+              cd zephyr
+              west sdk install --personal-access-token "$ZEPHYR_GITHUB_TOKEN"
+              west blobs fetch hal_espressif
+
+          - name: Save Zephyr cache
+            if: steps.zephyr-cache.outputs.cache-hit != 'true'
+            uses: actions/cache/save@v4
+            with:
+              path: |
+                zephyrproject
+                ~/zephyr-sdk-*
+              key: ${{ steps.zephyr-cache.outputs.cache-primary-key }}
+
+          - name: Export Zephyr
+            working-directory: ${{ github.workspace }}/zephyrproject
+            run: |
+              source .venv/bin/activate
+              west zephyr-export
+
+          - name: Checkout repository
+            uses: actions/checkout@v7
+            with:
+              path: zephyrproject/WARDuino
+              submodules: 'recursive'
+
+          - name: Setup upload.wasm
+            working-directory: ${{ github.workspace }}/zephyrproject/WARDuino
+            run: |
+              cp tests/compilation/esp32/upload.wasm platforms/Zephyr/upload.wasm
+
+          - name: Build ESP32 target
+            working-directory: ${{ github.workspace }}/zephyrproject/WARDuino
+            run: |
+              source ../.venv/bin/activate
+              cd platforms/Zephyr
+              west build -b esp32_devkitc/esp32/procpu
+
+    # Stage 2: integration testing with official Wasm specification test suite
+
+    spectests:
+      name: Run official testsuite
+      needs: unit-linux
+      runs-on: *linux-runner
+      if: github.event.pull_request.draft != true
+      steps:
+        - uses: actions/checkout@v7
+          with:
+            submodules: recursive
+
+        - uses: actions/setup-node@v4
+          with:
+            node-version: 20
+
+        - name: Build warduino cli
+          run: |
+            cmake . -D BUILD_EMULATOR=ON
+            cmake --build .
+            echo "EMULATOR=$(realpath ./wdcli)" >> $GITHUB_ENV
+
+        - name: Get WABT commit ID
+          working-directory: lib/wabt
+          run: echo "WABT_VERSION=$(git rev-parse HEAD)" >> $GITHUB_ENV
+
+        - name: Cache wabt
+          uses: actions/cache@v4
+          id: cache-wabt
+          with:
+            key: ${{ runner.os }}-${{ runner.arch }}-wabt-${{ env.WABT_VERSION }}
+            path: lib/wabt/build
+
+        - name: Build WABT
+          if: steps.cache-wabt.outputs.cache-hit != 'true'
+          working-directory: lib/wabt
+          run: |
+            mkdir build; cd build
+            cmake ..
+            cmake --build .
+
+        - name: Verify wat2wasm
+          run: |
+            echo "WABT=$(readlink -f ./lib/wabt/build)" >> $GITHUB_ENV
+            ./lib/wabt/build/wat2wasm --version
+
+        - run: npm ci
+          working-directory: tests/latch/
+
+        - name: Run Latch
+          run: npm run tests:spec
+          working-directory: tests/latch/
+
+    # Stage 3: end-to-end testing of primitives and debugger
+
+    primtests:
+      name: Run WARDuino primitives testsuite
+      needs: spectests
+      runs-on: *linux-runner
+      if: github.event.pull_request.draft != true
+      steps:
+        - uses: actions/checkout@v7
+          with:
+            submodules: recursive
+
+        - uses: actions/setup-node@v4
+          with:
+            node-version: 20
+
+        - name: Build warduino cli
+          run: |
+            cmake . -D BUILD_EMULATOR=ON
+            cmake --build .
+            echo "EMULATOR=$(realpath ./wdcli)" >> $GITHUB_ENV
+
+        - name: Get WABT commit ID
+          working-directory: lib/wabt
+          run: echo "WABT_VERSION=$(git rev-parse HEAD)" >> $GITHUB_ENV
+
+        - name: Cache wabt
+          uses: actions/cache@v4
+          id: cache-wabt
+          with:
+            key: ${{ runner.os }}-${{ runner.arch }}-wabt-${{ env.WABT_VERSION }}
+            path: lib/wabt/build
+
+        - name: Build WABT
+          if: steps.cache-wabt.outputs.cache-hit != 'true'
+          working-directory: lib/wabt
+          run: |
+            mkdir build; cd build
+            cmake ..
+            cmake --build .
+
+        - name: Verify wat2wasm
+          run: |
+            echo "WABT=$(readlink -f ./lib/wabt/build)" >> $GITHUB_ENV
+            ./lib/wabt/build/wat2wasm --version
+
+        - run: npm ci
+          working-directory: tests/latch/
+
+        - name: Run Latch
+          run: npm run tests:prim
+          working-directory: tests/latch/
+
+    debugtests:
+      name: Run debugger testsuite
+      needs: spectests
+      runs-on: *linux-runner
+      if: github.event.pull_request.draft != true
+      steps:
+        - uses: actions/checkout@v7
+          with:
+            submodules: recursive
+
+        - uses: actions/setup-node@v4
+          with:
+            node-version: 20
+
+        - name: Build warduino cli
+          run: |
+            cmake . -D BUILD_EMULATOR=ON
+            cmake --build .
+            echo "EMULATOR=$(realpath ./wdcli)" >> $GITHUB_ENV
+
+        - name: Get WABT commit ID
+          working-directory: lib/wabt
+          run: echo "WABT_VERSION=$(git rev-parse HEAD)" >> $GITHUB_ENV
+
+        - name: Cache wabt
+          uses: actions/cache@v4
+          id: cache-wabt
+          with:
+            key: ${{ runner.os }}-${{ runner.arch }}-wabt-${{ env.WABT_VERSION }}
+            path: lib/wabt/build
+
+        - name: Build WABT
+          if: steps.cache-wabt.outputs.cache-hit != 'true'
+          working-directory: lib/wabt
+          run: |
+            mkdir build; cd build
+            cmake ..
+            cmake --build .
+
+        - name: Verify wat2wasm
+          run: |
+            echo "WABT=$(readlink -f ./lib/wabt/build)" >> $GITHUB_ENV
+            ./lib/wabt/build/wat2wasm --version
+
+        - run: npm ci
+          working-directory: tests/latch/
+
+        - name: Run Latch
+          run: npm run tests:debug
+          working-directory: tests/latch/

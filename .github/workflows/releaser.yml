@@ -8,15 +8,29 @@ on:
         required: true
         default: 'warning'
         type: string
+  pull_request:
+    types: [closed]
+    branches: [main]
+    paths:
+      - CMakeLists.txt
+      - library.properties
 
 jobs:
   create-release:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: "Update version"
         run: |
+          if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo 'Version must be in X.Y.Z format.' >&2
+            exit 1
+          fi
           sed -i "s/\(project(WARDuino VERSION \)[0-9]\+\.[0-9]\+\.[0-9]\+/\1$VERSION/" CMakeLists.txt
           sed -i "s/\(version=\)[0-9]\+\.[0-9]\+\.[0-9]\+/\1$VERSION/" library.properties
         env:
@@ -34,5 +48,31 @@ jobs:
           commit-message: "🔖 Bump version to ${{ inputs.version }}"
           branch: release
           title: "Release for ${{ inputs.version }}"
-          body: "This is an automated PR for the next release, version: ${{ inputs.version }}."
+          body: |
+            This is an automated PR for the next release, version: ${{ inputs.version }}.
+
+  publish-release:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.head.ref == 'release' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.ref == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          fetch-depth: 0
+
+      - name: Test release note generation
+        run: python3 -m unittest discover -s tests -p test_release_notes.py
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/publish_release.py
 
