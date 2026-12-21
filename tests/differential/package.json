@@ -1,0 +1,6 @@
+{
+  "private": true,
+  "dependencies": {
+    "latch": "file:../latch/latch-0.7.0.tgz"
+  }
+}
