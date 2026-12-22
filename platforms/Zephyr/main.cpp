@@ -61,7 +61,7 @@ int war_console_init(void) {
     tty_set_tx_buf(&console_serial, console_txbuf, sizeof(console_txbuf));
     tty_set_rx_buf(&console_serial, console_rxbuf, sizeof(console_rxbuf));
 
-    console_serial.rx_timeout = K_MSEC(200);
+    tty_set_rx_timeout(&console_serial, 200);
 
     return 0;
 }
