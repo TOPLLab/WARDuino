@@ -1,4 +1,5 @@
 build
+build-benchmark
 upload.h
 *.wasm
 *.wat

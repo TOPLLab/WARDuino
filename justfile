@@ -78,6 +78,15 @@ zephyr *flags='-b esp32_devkitc_wroom/esp32/procpu':
     just _zephyr "west build {{flags}}"
 
 
+## Benchmark
+
+[group('benchmark')]
+[doc('Build the default Zephyr target from scratch and report flash usage')]
+zephyr-size:
+    just _zephyr "west build -p always -b esp32_devkitc_wroom/esp32/procpu -d build-benchmark"
+    just _zephyr "west build -d build-benchmark -t rom_report"
+
+
 ## Flash
 
 [group('exec')]
