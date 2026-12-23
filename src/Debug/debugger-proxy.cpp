@@ -1,11 +1,11 @@
-#include "debugger-private.h"
+#include "debugger-encode.h"
 
 void Debugger::proxify() {
-    WARDuino::instance()->program_state = PROXYhalt;
+    WARDuino::instance()->program_state = debug_State_STATE_PROXY_HALT;
     this->proxy = new Proxy();  // TODO delete
 }
 
-void Debugger::handle_proxy_call(Module *m, RunningState *,
+void Debugger::handle_proxy_call(Module *m, debug_State *,
                                  uint8_t *interruptData) const {
     if (this->proxy == nullptr) {
         dbg_info("No proxy available to send proxy call to.\n");
@@ -35,8 +35,25 @@ void Debugger::send_proxy_call_result(Module *m) const {
     if (proxy == nullptr) return;
     RFC *rfc = proxy->returnResult(m);
     if (rfc == nullptr) return;
+
+    const ExecutionContext *context = m->warduino->execution_context;
+    const size_t count = rfc->type->result_count;
+    const size_t stackSize = context->sp + 1;
     debug_RemoteFunctionResult result = debug_RemoteFunctionResult_init_zero;
-    result.success = rfc->success;
+    result.success = rfc->success && count <= stackSize;
+
+    ValueView results{};
+    ByteView error{};
+    if (result.success && count != 0) {
+        results = {context->stack + stackSize - count, count, nullptr};
+        result.results.funcs.encode = encode_value_range;
+        result.results.arg = &results;
+    } else if (!rfc->success && rfc->exception != nullptr) {
+        error = {reinterpret_cast<const uint8_t *>(rfc->exception),
+                 rfc->exception_size};
+        result.error.funcs.encode = nanopb_encoder::encode_bytes;
+        result.error.arg = &error;
+    }
     send_notification(
         debug_NotificationType_NOTIFICATION_REMOTE_FUNCTION_RESULT,
         debug_RemoteFunctionResult_fields, &result);
