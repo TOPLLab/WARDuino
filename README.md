@@ -2,7 +2,7 @@
   <h1>WARDuino</h1>
 
   <p>
-    <strong>Wasm virtual machine for ESP32 / Arduino</strong>
+    <strong>Wasm virtual machine for Zephyr / ESP32 / Arduino</strong>
   </p>
 
   <p>
@@ -69,8 +69,6 @@ This will build the command-line tool (`emulator`), which has been tested on bot
 ```bash
 ./build-emu/wdcli --help
 ```
-
-The WARDuino VM can be compiled with both the Arduino and ESP-IDF toolchains, and has been extensively tested on different ESP8266 and ESP32 microcontrollers.
 
 ### Build for Zephyr
 
@@ -223,7 +221,7 @@ For a feature request or bug report, create a [GitHub issue](https://github.com/
 
 ## Acknowledgments
 
-WARDuino by Tom Lauwaerts, Maarten Steevens, Carlos Rojas Castillo, and Christophe Scholliers is licensed under a [MPL-2.0 License](./LICENSE).
+WARDuino by Tom Lauwaerts, Maarten Steevens, Carlos Rojas Castillo, Robbert Gurdeep Singh, and Christophe Scholliers is licensed under a [MPL-2.0 License](./LICENSE).
 An early version of this work was derived from [kanaka/wac](https://github.com/kanaka/wac) by Joel Martin.
 
 If you need to cite WARDuino in your research, use:

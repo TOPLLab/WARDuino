@@ -1,6 +1,9 @@
 .idea/
 .vscode/
 .ccls
+.air/
+.cache/
+
 
 *.bin
 *.ipch
@@ -28,6 +31,8 @@ _deps
 .DS_Store
 .AppleDouble
 .LSOverride
+
+__pycache__/
 
 *.old
 
