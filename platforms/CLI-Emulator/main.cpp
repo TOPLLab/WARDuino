@@ -11,6 +11,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <thread>
+#include <nlohmann/json.hpp>
 
 #include "../../src/Debug/debugger.h"
 #include "../../src/Utils/macros.h"
@@ -515,48 +516,11 @@ int main(int argc, const char *argv[]) {
             exit(0);
         }
 
-        if (strcmp(mode, "proxy") == 0) {
-            wac->debugger->proxify();
-        } else if (proxy) {
-            // Connect to proxy device
-            Channel *connection = nullptr;
-            try {
-                int port = std::stoi(proxy);
-                connection = new ClientSocket(port);
-            } catch (std::invalid_argument const &ex) {
-                // argument is not a port
-                // treat as filename
-                int serialPort = open(proxy, O_RDWR);
-                if (serialPort < 0) {
-                    fprintf(stderr, "wdcli: error opening %s: %s\n", proxy,
-                            strerror(errno));
-                    return 1;
-                }
-                if (baudrate == nullptr) {
-                    fprintf(stderr, "wdcli: baudrate not specified\n");
-                    return 1;
-                }
-
-                if (!configureSerialPort(serialPort, baudrate)) {
-                    return 1;
-                }
-                connection = new FileDescriptorChannel(serialPort);
-            } catch (std::out_of_range const &ex) {
-                // argument is an integer but is out of range
-                fprintf(stderr,
-                        "wdcli: out of range integer argument for --proxy\n");
-                return 1;
-            }
-
-            if (connection == nullptr) {
-                // Failed to connect stop program
-                fprintf(stderr, "wdcli: failed to connect to proxy device\n");
-                return 1;
-            }
-
-            // Start supervising proxy device (new thread)
-            wac->debugger->start_proxy_supervisor(connection);
+        if (strcmp(mode, "proxy") == 0 || proxy) {
+            fprintf(stderr, "wdcli: Edward proxy support is disabled\n");
+            return 1;
         }
+        (void)baudrate;
 
         // Start debugger (new thread)
         std::thread communication;

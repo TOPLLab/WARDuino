@@ -15,8 +15,6 @@ std::optional<debug_ValueUpdate> Debugger::update_value(
 
 Debugger::Debugger(Channel *duplex) {
     this->channel = duplex;
-    this->supervisor_mutex = new warduino::mutex();
-    this->supervisor_mutex->lock();
     this->snapshotPolicy = SnapshotPolicy::none;
     this->checkpointInterval = 10;
     this->instructions_executed = 0;
@@ -261,8 +259,5 @@ void Debugger::notify_complete_step(Module *m) const {
 }
 
 Debugger::~Debugger() {
-    this->disconnect_proxy();
     this->stop();
-    delete this->supervisor_mutex;
-    delete this->supervisor;
 }

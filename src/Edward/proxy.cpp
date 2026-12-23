@@ -1,3 +1,4 @@
+#if 0  // Edward is temporarily disabled, including in Arduino source discovery.
 #include "proxy.h"
 
 #include <cinttypes>
@@ -101,3 +102,4 @@ void Proxy::pushProxyGuard(Module *m) {
     ExecutionContext *ectx = m->warduino->execution_context;
     m->warduino->interpreter->push_block(m, guard, ectx->sp);
 }
+#endif

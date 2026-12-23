@@ -35,16 +35,6 @@ Block *Interpreter::pop_block(Module *m) {
         t = frame->block->type;
     }
 
-    if (frame->block->block_type == 0xfe) {
-        m->warduino->program_state = debug_State_STATE_PROXY_HALT;
-        m->warduino->debugger->send_proxy_call_result(m);
-        // free if proxy guard
-        free(frame->block);
-        frame->block = nullptr;
-        frame = &ectx->callstack[ectx->csp--];
-        t = frame->block->type;
-    }
-
     // TODO: validate return value if there is one
 
     ectx->fp = frame->fp;  // Restore frame pointer
@@ -135,10 +125,6 @@ uint32_t STORE_SIZE[] = {4, 8, 4, 8, 1, 2, 1, 2, 4};
 
 bool Interpreter::store(Module *m, uint8_t type, uint32_t addr,
                         StackValue &sval) {
-    if (m->warduino->debugger->is_proxy()) {
-        return m->warduino->debugger;
-    }
-
     uint8_t *maddr, *mem_end;
     uint32_t size = STORE_SIZE[abs(type - I32)];
     bool overflow = false;
@@ -478,15 +464,6 @@ bool Interpreter::interpret(Module *m, bool waiting) {
                 }
                 return false;
         }
-    }
-
-    if (m->warduino->program_state == debug_State_STATE_PROXY_RUN) {
-        dbg_info("Trap was thrown during proxy call.\n");
-        RFC *rfc = m->warduino->debugger->top_proxy_call();
-        rfc->success = false;
-        rfc->exception = strdup(exception);
-        rfc->exception_size = strlen(exception);
-        m->warduino->debugger->send_proxy_call_result(m);
     }
 
     // Resolve all unhandled callback events

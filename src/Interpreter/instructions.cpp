@@ -1,5 +1,6 @@
 #include "instructions.h"
 
+#include <cinttypes>
 #include <cmath>
 #include <cstring>
 
@@ -7,38 +8,6 @@
 #include "../Utils/macros.h"
 #include "../Utils/util.h"
 #include "../WARDuino/CallbackHandler.h"
-
-// performs proxy calls to an MCU
-bool proxy_call(Module *m, uint32_t fidx) {
-    dbg_info("Remote Function Call %d\n", fidx);
-    ExecutionContext *ectx = m->warduino->execution_context;
-    ProxySupervisor *supervisor = m->warduino->debugger->supervisor;
-    RFC *rfc;
-    Type *type = m->functions[fidx].type;
-    if (type->param_count > 0) {
-        ectx->sp -= type->param_count;
-        StackValue *args = &ectx->stack[ectx->sp + 1];
-        rfc = new RFC(fidx, type, args);
-    } else {
-        rfc = new RFC(fidx, type);
-    }
-
-    if (!supervisor->call(rfc)) {
-        dbg_info(": FAILED TO SEND\n", fidx);
-        return false;
-    }
-
-    if (!rfc->success) {
-        // TODO exception bugger might be too small and msg not null terminated?
-        memcpy(&exception, rfc->exception, strlen(rfc->exception));
-        return false;
-    }
-
-    if (rfc->type->result_count > 0) {
-        ectx->stack[++ectx->sp] = *rfc->result;
-    }
-    return true;
-}
 
 /*
  * WebAssembly Instructions
@@ -295,10 +264,6 @@ bool i_instr_return(Module *m) {
 bool i_instr_call(Module *m) {
     ExecutionContext *ectx = m->warduino->execution_context;
     uint32_t fidx = read_LEB_32(&ectx->pc_ptr);
-
-    if (m->warduino->debugger->is_proxied(fidx)) {
-        return proxy_call(m, fidx);
-    }
 
     if (fidx < m->import_count) {
         Block *func = &m->functions[fidx];

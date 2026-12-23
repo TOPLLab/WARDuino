@@ -1,3 +1,4 @@
+#if 0  // Edward is temporarily disabled, including in Arduino source discovery.
 #include "proxy_supervisor.h"
 
 #include <unistd.h>
@@ -294,3 +295,4 @@ void ProxySupervisor::unregisterAllProxiedCalls() { this->proxied->clear(); }
 bool ProxySupervisor::is_proxied(uint32_t fidx) {
     return this->proxied->count(fidx) > 0;
 }
+#endif

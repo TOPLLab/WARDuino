@@ -6,11 +6,7 @@ set(SOURCE_FILES
         ../../../src/Debug/debugger.cpp
         ../../../src/Debug/debugger-command.cpp
         ../../../src/Debug/debugger-snapshot.cpp
-        ../../../src/Debug/debugger-proxy.cpp
         ../../../src/Debug/debugger-overrides.cpp
-        ../../../src/Edward/proxy.cpp
-        ../../../src/Edward/proxy_supervisor.cpp
-        ../../../src/Edward/RFC.cpp
         ../../../src/Utils/macros.cpp
         ../../../src/WARDuino/WARDuino.cpp
         ../../../src/Primitives/emulated.cpp
@@ -18,7 +14,7 @@ set(SOURCE_FILES
         ../../../src/WARDuino/CallbackHandler.cpp
         )
 
-idf_component_register(SRCS "main.cpp" ${SOURCE_FILES} INCLUDE_DIRS ../../../lib/json/single_include/ REQUIRES driver)
+idf_component_register(SRCS "main.cpp" ${SOURCE_FILES} REQUIRES driver)
 
 add_definitions(-DESP=1)
 

@@ -281,23 +281,12 @@ bool Debugger::check_debug_messages(Module *m, debug_State *program_state) {
             break;
         }
         case debug_Command_COMMAND_ADD_PROXY:
-        case debug_Command_COMMAND_REMOVE_PROXY: {
-            debug_FunctionRef reference = debug_FunctionRef_init_zero;
-            if (!decode_payload(message->payload, debug_FunctionRef_fields,
-                                &reference) ||
-                supervisor == nullptr ||
-                reference.function_index >= m->function_count) {
-                send_operation_result(message->type, false);
-                break;
-            }
-            if (message->type == debug_Command_COMMAND_ADD_PROXY)
-                supervisor->registerProxiedCall(reference.function_index);
-            else
-                supervisor->unregisterProxiedCall(reference.function_index);
-            send_operation_result(message->type, true);
-            break;
-        }
+        case debug_Command_COMMAND_REMOVE_PROXY:
         case debug_Command_COMMAND_PROXY_CALL:
+        case debug_Command_COMMAND_PROXIFY:
+            // Edward is temporarily disabled; retain protocol-level failures.
+            send_operation_result(message->type, false);
+            break;
         case debug_Command_COMMAND_INVOKE: {
             debug_RemoteFunctionCall call = debug_RemoteFunctionCall_init_zero;
             std::vector<debug_Value> values;
@@ -318,18 +307,6 @@ bool Debugger::check_debug_messages(Module *m, debug_State *program_state) {
             if (!valid) {
                 delete[] arguments;
                 malformed();
-                break;
-            }
-            if (message->type == debug_Command_COMMAND_PROXY_CALL) {
-                if (proxy == nullptr) {
-                    delete[] arguments;
-                    send_operation_result(message->type, false);
-                    break;
-                }
-                proxy->pushRFC(
-                    m,
-                    new RFC(call.function_index,
-                            m->functions[call.function_index].type, arguments));
                 break;
             }
             const debug_State current = m->warduino->program_state;
@@ -359,11 +336,6 @@ bool Debugger::check_debug_messages(Module *m, debug_State *program_state) {
                 debug_RemoteFunctionResult_fields, &result);
             break;
         }
-        case debug_Command_COMMAND_PROXIFY:
-            if (!require_empty()) break;
-            proxify();
-            send_operation_result(message->type, true);
-            break;
         case debug_Command_COMMAND_POP_EVENT:
             if (!require_empty()) break;
             send_operation_result(message->type,

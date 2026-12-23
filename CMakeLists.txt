@@ -67,12 +67,8 @@ if (BUILD_EMULATOR)
             src/Debug/debugger.cpp
             src/Debug/debugger-command.cpp
             src/Debug/debugger-snapshot.cpp
-            src/Debug/debugger-proxy.cpp
             src/Debug/debugger-overrides.cpp
             src/Debug/nanopb_encoder.cpp
-            src/Edward/proxy.cpp
-            src/Edward/proxy_supervisor.cpp
-            src/Edward/RFC.cpp
     )
 
     add_definitions(-DINFO=0)
@@ -97,7 +93,6 @@ if (BUILD_UNITTEST)
     message(VERBOSE "Building for unit tests ")
 
     set(CMAKE_EXPORT_COMPILE_COMMANDS ON) # for tooling support
-    set(EXTERNAL_LIB_HEADERS lib/json/single_include)
 
     set(SOURCE_FILES
             src/WARDuino/WARDuino.cpp
@@ -113,12 +108,8 @@ if (BUILD_UNITTEST)
             src/Debug/debugger.cpp
             src/Debug/debugger-command.cpp
             src/Debug/debugger-snapshot.cpp
-            src/Debug/debugger-proxy.cpp
             src/Debug/debugger-overrides.cpp
             src/Debug/nanopb_encoder.cpp
-            src/Edward/proxy.cpp
-            src/Edward/proxy_supervisor.cpp
-            src/Edward/RFC.cpp
     )
 
     # Set default compile flags for GCC
@@ -144,7 +135,7 @@ if (BUILD_UNITTEST)
         message(DEBUG "Add executable for " ${TEST_FILE})
         add_executable(${TEST_NAME} ${TEST_FILE} ${SOURCE_FILES} ${SHARED_SRC})
         target_link_libraries(${TEST_NAME} PRIVATE doctest::doctest proto)
-        target_include_directories(${TEST_NAME} PRIVATE ${EXTERNAL_LIB_HEADERS} "${PROJECT_BINARY_DIR}/include")
+        target_include_directories(${TEST_NAME} PRIVATE "${PROJECT_BINARY_DIR}/include")
         add_test(${TEST_NAME} ${TEST_NAME})
     endforeach ()
 endif (BUILD_UNITTEST)

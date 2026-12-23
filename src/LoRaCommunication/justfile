@@ -1,0 +1,12 @@
+make : make udp
+
+           A :./
+    node_A A 3
+
+    B :./
+    node_B B 3
+
+    C :./
+    node_C C 3
+
+        [parallel] experiment : A B C

@@ -15,7 +15,7 @@ DEBUGFLAGS = -DDEBUG=$(DEBUG) -DTRACE=$(TRACE) -DINFO=$(INFO) -DWARN=$(WARN)
 CXX       = g++
 CC        = gcc
 CFLAGS    = -Wall -c -O3
-CXXFLAGS  = -v -O3 -std=c++11 -I ../lib/json/single_include -Wall
+CXXFLAGS  = -v -O3 -std=c++11 -Wall
 
 
 
@@ -36,9 +36,6 @@ CXXSOURCES = \
            ../src/Primitives/emulated.cpp \
            ../src/Interpreter/instructions.cpp \
 	   ../src/Interpreter/interpreter.cpp \
-           ../src/Edward/RFC.cpp \
-           ../src/Edward/proxy.cpp \
-           ../src/Edward/proxy_supervisor.cpp \
            ../src/Utils/sockets.cpp \
 	benchmarks.cpp
 

@@ -29,16 +29,12 @@ target_sources(app PRIVATE
     ../../src/Debug/debugger.cpp
         ../../src/Debug/debugger-command.cpp
         ../../src/Debug/debugger-snapshot.cpp
-        ../../src/Debug/debugger-proxy.cpp
         ../../src/Debug/debugger-overrides.cpp
     ../../src/Debug/nanopb_encoder.cpp
     ../../src/Debug/nanopb/debug.pb.c
     ../../src/Debug/nanopb/pb_common.c
     ../../src/Debug/nanopb/pb_decode.c
     ../../src/Debug/nanopb/pb_encode.c
-    ../../src/Edward/proxy.cpp
-    ../../src/Edward/proxy_supervisor.cpp
-    ../../src/Edward/RFC.cpp
     upload.h
 )
 
@@ -47,4 +43,4 @@ add_definitions(-DDEBUG=0)
 add_definitions(-DTRACE=0)
 add_definitions(-DWARN=0)
 
-include_directories(../../lib/json/single_include/ ../../src/Debug/nanopb)
+include_directories(../../src/Debug/nanopb)

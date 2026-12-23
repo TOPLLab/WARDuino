@@ -1,5 +1,6 @@
 #include "util.h"
 
+#include <cinttypes>
 #include <cmath>
 #include <cstring>
 #include <limits>

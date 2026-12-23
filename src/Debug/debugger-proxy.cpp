@@ -1,3 +1,4 @@
+#if 0  // Edward is temporarily disabled, including in Arduino source discovery.
 #include "debugger-encode.h"
 
 void Debugger::proxify() {
@@ -97,3 +98,4 @@ void Debugger::disconnect_proxy() const {
     this->supervisor_mutex->unlock();
     this->supervisor->thread.join();
 }
+#endif

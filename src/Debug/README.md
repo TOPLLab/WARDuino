@@ -6,7 +6,7 @@ The debugger implementation is split by responsibility:
 - `debugger.cpp`: debugger lifecycle, message transport, and shared utilities.
 - `debugger-command.cpp`: decoding and handling incoming debugger commands.
 - `debugger-snapshot.cpp`: collecting and sending snapshots and checkpoints.
-- `debugger-proxy.cpp`: debugger operations involving the proxy.
+- `debugger-proxy.cpp`: inactive Edward proxy operations, retained for a future refactor.
 - `debugger-overrides.cpp`: function override management.
 - `debugger-decode.h`: protocol framing and protobuf decoding helpers.
 - `debugger-encode.h`: protobuf encoding callbacks for debugger data.

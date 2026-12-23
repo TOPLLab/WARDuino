@@ -9,8 +9,6 @@
 #include <unordered_map>
 #include <vector>
 
-#include "../Edward/proxy.h"
-#include "../Edward/proxy_supervisor.h"
 #include "../Threading/warduino-thread.h"
 #include "../Utils/sockets.h"
 #include "nanopb/debug.pb.h"
@@ -69,11 +67,6 @@ class Debugger {
 
     // Function replacement storage must outlive decoded queue frames.
     std::unordered_map<uint32_t, std::vector<uint8_t>> functionBodies;
-
-    Proxy *proxy = nullptr;  // proxy module for debugger
-
-    bool connected_to_proxy = false;
-    warduino::mutex *supervisor_mutex;
 
     // Mocking
     std::unordered_map<std::vector<uint32_t>, uint32_t, FNV1aVectorHash>
@@ -157,7 +150,6 @@ class Debugger {
     warduino::condition_variable messageQueueConditionVariable;
     bool freshMessages = false;
     Channel *channel;
-    ProxySupervisor *supervisor = nullptr;
 
     std::set<uint8_t *> breakpoints = {};  // Vector, we expect few breakpoints
     uint8_t *mark = 0;  // a unique temporary breakpoint that gets removed
@@ -212,33 +204,6 @@ class Debugger {
     bool get_mock_for_args(Module *m, uint32_t fidx, uint32_t &result);
 
     void checkpoint(Module *m, bool force = false, bool full = false);
-
-    // Out-of-place debugging: EDWARD
-
-    void proxify();
-
-    void handle_proxy_call(Module *m, debug_State *program_state,
-                           uint8_t *interruptData) const;
-
-    RFC *top_proxy_call() const;
-
-    void send_proxy_call_result(Module *m) const;
-
-    bool is_proxy() const;
-
-    bool is_proxied(uint32_t fidx) const;
-
-    void start_proxy_supervisor(Channel *socket);
-
-    bool proxy_connected() const;
-
-    void disconnect_proxy() const;
-
-    // Pull-based
-
-    void handle_monitor_proxies(const Module *m, uint8_t *interruptData) const;
-
-    // Push-based
 
     void notify_pushed_event(const Event &event) const;
 
